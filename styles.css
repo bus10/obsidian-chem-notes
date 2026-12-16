@@ -76,3 +76,11 @@
 .chem-pt-detail-name { font-size: 1.2em; font-weight: 600; }
 .chem-pt-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(12em, 1fr)); gap: 0.25em 1.5em; margin-top: 0.5em; }
 .chem-pt-fact { display: flex; justify-content: space-between; gap: 0.5em; border-bottom: 1px solid var(--background-modifier-border); padding: 0.15em 0; }
+
+/* Formula ⇄ name and units & sig figs */
+.chem-onebox-input { width: 100%; font-size: 1.1em; padding: 0.4em 0.6em; }
+.chem-onebox-result { min-height: 4.5em; margin: 0.75em 0 0.25em; }
+.chem-onebox-answer { font-size: 1.4em; font-weight: 600; margin: 0 0 0.3em; user-select: text; }
+.chem-onebox-examples { line-height: 1.7; }
+.chem-onebox-examples a { color: var(--text-accent); text-decoration: none; white-space: nowrap; }
+.chem-onebox-examples a:hover { text-decoration: underline; }

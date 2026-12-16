@@ -4,6 +4,8 @@ import { ConfigResult, electronConfig } from "./config";
 import { Category, ELEMENTS, ElementInfo } from "./elements";
 import { Amount, StoichResult, formatSig, stoichMarkdown, stoichiometry } from "./stoich";
 import { balance } from "./chem";
+import { NameResult, convertName } from "./naming";
+import { CalcResult, calculate } from "./units";
 
 const errMsg = (e: unknown) => (e instanceof ChemError ? e.message : (e as Error).message);
 
@@ -336,5 +338,188 @@ export class PeriodicTableModal extends Modal {
 
 	onClose() {
 		this.contentEl.empty();
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Formula ⇄ name converter
+// ---------------------------------------------------------------------------
+
+export interface InsertActions {
+	/** Replace the selection (or insert at the cursor). */
+	replace: (text: string) => void;
+	/** Insert after the selection, keeping it. */
+	after: (text: string) => void;
+	hasSelection: boolean;
+}
+
+abstract class OneBoxModal extends Modal {
+	protected input!: HTMLInputElement;
+	protected resultEl!: HTMLElement;
+
+	constructor(
+		app: App,
+		protected initial: string,
+		protected actions: InsertActions,
+	) {
+		super(app);
+	}
+
+	protected abstract title: string;
+	protected abstract placeholder: string;
+	protected abstract examples: string[];
+	protected abstract render(value: string): void;
+	protected abstract primary(): string | null;
+	protected abstract secondary(): string | null;
+	protected abstract primaryLabel: string;
+	protected abstract secondaryLabel: string;
+
+	onOpen() {
+		this.modalEl.addClass("chem-onebox-modal");
+		this.titleEl.setText(this.title);
+		this.input = this.contentEl.createEl("input", { type: "text", cls: "chem-onebox-input", placeholder: this.placeholder });
+		this.input.value = this.initial;
+		this.input.addEventListener("input", () => this.render(this.input.value));
+		this.input.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" && !e.isComposing) {
+				e.preventDefault();
+				this.doInsert(this.primary());
+			}
+		});
+		this.resultEl = this.contentEl.createDiv({ cls: "chem-onebox-result" });
+		const ex = this.contentEl.createDiv({ cls: "chem-onebox-examples chem-muted" });
+		ex.createSpan({ text: "Try: " });
+		this.examples.forEach((x, i) => {
+			const a = ex.createEl("a", { text: x, href: "#" });
+			a.addEventListener("click", (e) => {
+				e.preventDefault();
+				this.input.value = x;
+				this.render(x);
+				this.input.focus();
+			});
+			if (i < this.examples.length - 1) ex.createSpan({ text: " · " });
+		});
+		new Setting(this.contentEl)
+			.addButton((b) => b.setButtonText(this.primaryLabel).setCta().onClick(() => this.doInsert(this.primary())))
+			.addButton((b) => b.setButtonText(this.secondaryLabel).onClick(() => this.doInsert(this.secondary(), this.actions.hasSelection)))
+			.addExtraButton((b) =>
+				b
+					.setIcon("copy")
+					.setTooltip("Copy answer")
+					.onClick(async () => {
+						const t = this.primary();
+						if (!t) return;
+						await navigator.clipboard.writeText(t);
+						new Notice("Copied");
+					}),
+			);
+		this.render(this.initial);
+		window.setTimeout(() => {
+			this.input.focus();
+			this.input.select();
+		}, 0);
+	}
+
+	private doInsert(text: string | null, after = false) {
+		if (!text) {
+			new Notice("Nothing to insert yet");
+			return;
+		}
+		(after ? this.actions.after : this.actions.replace)(text);
+		this.close();
+	}
+
+	onClose() {
+		this.contentEl.empty();
+	}
+}
+
+export class NameModal extends OneBoxModal {
+	protected title = "Formula ⇄ name";
+	protected placeholder = "Fe2(SO4)3 or iron(III) sulfate";
+	protected examples = ["Fe2(SO4)3", "copper(II) sulfate pentahydrate", "N2O5", "sulfuric acid", "NH4NO3", "SO4^2-"];
+	protected primaryLabel = "Insert";
+	protected secondaryLabel = "Insert both";
+	private last: NameResult | null = null;
+	private lastInput = "";
+
+	protected render(value: string) {
+		const el = this.resultEl;
+		el.empty();
+		this.last = null;
+		if (!value.trim()) {
+			el.createEl("p", { cls: "chem-muted", text: "Type a formula to get its name, or a name to get its formula." });
+			return;
+		}
+		try {
+			const r = convertName(value);
+			this.last = r;
+			this.lastInput = value.trim();
+			el.createEl("p", { cls: "chem-onebox-answer", text: r.result });
+			if (r.alternatives.length) el.createEl("p", { cls: "chem-muted", text: `Also called: ${r.alternatives.join(", ")}` });
+			if (r.note) el.createEl("p", { cls: "chem-muted", text: r.note });
+		} catch (e) {
+			el.createEl("p", { cls: "chem-error", text: errMsg(e) });
+		}
+	}
+
+	protected primary() {
+		return this.last?.result ?? null;
+	}
+
+	/** "Fe₂(SO₄)₃ (iron(III) sulfate)"; after a selection just " (name)". */
+	protected secondary() {
+		if (!this.last) return null;
+		const r = this.last;
+		const input = r.kind === "name" ? formatChem(this.lastInput) : this.lastInput;
+		return this.actions.hasSelection ? ` (${r.result})` : `${input} (${r.result})`;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Units & significant figures
+// ---------------------------------------------------------------------------
+
+export class SigFigModal extends OneBoxModal {
+	protected title = "Units & significant figures";
+	protected placeholder = "25.0 mL to L   ·   12.0 * 3.456 / 2.1   ·   0.00250";
+	protected examples = ["0.00250", "12.0 * 3.456 / 2.1", "25.0 + 3.14159", "-log(1.0e-3)", "25.0 mL to L", "1.50 atm to kPa", "37.0 °C to K", "5.00 g NaCl to mol", "8.3145 J/(mol K) to cal/(mol K)", "123456 to 3 sf"];
+	protected primaryLabel = "Insert answer";
+	protected secondaryLabel = "Insert with working";
+	private last: CalcResult | null = null;
+
+	protected render(value: string) {
+		const el = this.resultEl;
+		el.empty();
+		this.last = null;
+		if (!value.trim()) {
+			el.createEl("p", {
+				cls: "chem-muted",
+				text: "Type a number to count its sig figs, a calculation to get a correctly rounded answer, or a conversion like “25.0 mL to L”.",
+			});
+			return;
+		}
+		try {
+			const r = calculate(value);
+			this.last = r;
+			el.createEl("p", { cls: "chem-onebox-answer", text: r.kind === "count" ? `${value.trim()}: ${r.answer}` : r.answer });
+			if (r.explanation) el.createEl("p", { cls: "chem-muted", text: r.explanation });
+		} catch (e) {
+			el.createEl("p", { cls: "chem-error", text: errMsg(e) });
+		}
+	}
+
+	protected primary() {
+		if (!this.last) return null;
+		return this.last.kind === "count" ? String(this.last.sigFigs) : this.last.answer;
+	}
+
+	protected secondary() {
+		if (!this.last) return null;
+		if (this.actions.hasSelection) {
+			const r = this.last;
+			return r.kind === "count" ? ` (${r.sigFigs} sig fig${r.sigFigs === 1 ? "" : "s"})` : r.kind === "round" ? ` ≈ ${r.answer}` : ` = ${r.answer}`;
+		}
+		return this.last.line;
 	}
 }
