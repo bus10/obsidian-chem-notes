@@ -1,6 +1,6 @@
 import { electronConfig } from "../src/config";
 import { stoichiometry, sigFigs, formatSig, stoichMarkdown } from "../src/stoich";
-import { ELEMENTS, ELEMENT_BY_SYMBOL } from "../src/elements";
+import { ELEMENTS, ELEMENT_BY_SYMBOL, setMassPrecision } from "../src/elements";
 import { liveConvert, formatChem, unformatChem, balance, molarMass, parseSpecies } from "../src/chem";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -37,10 +37,16 @@ eq("balance parens", balance("Ca(OH)2 + H3PO4 -> Ca3(PO4)2 + H2O").text, "3Ca(OH
 eq("balance dichromate", balance("Cr2O7^2- + H^+ + Fe^2+ -> Cr^3+ + H2O + Fe^3+").text, "Cr₂O₇²⁻ + 14H⁺ + 6Fe²⁺ → 2Cr³⁺ + 7H₂O + 6Fe³⁺");
 let threw = ""; try { balance("H2O -> NaCl"); } catch (e) { threw = (e as Error).message; }
 eq("balance impossible throws", threw.length > 0, true);
+setMassPrecision("textbook");
 eq("molar mass water", molarMass("H2O").total.toFixed(2), "18.02");
 eq("molar mass sulfuric", molarMass("H₂SO₄").total.toFixed(2), "98.08");
 eq("molar mass hydrate", molarMass("CuSO4*5H2O").total.toFixed(2), "249.69");
 eq("molar mass coeff ignored", molarMass("2NaCl").total.toFixed(2), "58.44");
+eq("textbook O mass in ELEMENTS", ELEMENT_BY_SYMBOL.O.mass, 16);
+setMassPrecision("standard");
+eq("standard sulfuric", molarMass("H2SO4").total.toFixed(3), "98.072");
+eq("standard O mass in ELEMENTS", ELEMENT_BY_SYMBOL.O.mass, 15.999);
+setMassPrecision("textbook");
 // Simulate typing character by character through liveConvert
 const type = (keys: string) => {
 	let doc = "";

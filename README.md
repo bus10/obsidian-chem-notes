@@ -1,6 +1,7 @@
 # Chem Notes (Obsidian plugin)
 
-Makes AP Chemistry notes fast to type in Obsidian. Everything is saved as ordinary
+Fast, friendly chemistry in Obsidian, whether you're taking notes for a high-school or
+university course, writing up labs, or keeping a research notebook. Everything is saved as ordinary
 Unicode text (H₂SO₄, Fe³⁺, →), so it looks right in every view, on mobile, in exports,
 and when you copy it somewhere else. No LaTeX needed.
 
@@ -24,7 +25,7 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
 
 **Symbol menu.** Type `;` then a name: `;delta` Δ, `;dH` ΔH°, `;Ksp` Kₛₚ, `;Ka` Kₐ,
 `;eq` ⇌, `;dot` ·, `;deg` °, `;ppt` ↓, `;gas` ↑, `;NA` 6.022 × 10²³ mol⁻¹, `;R`, `;Ratm`,
-`;F`, `;h`, `;c`, `;config`, `;lambda`, `;sigma`, `;pi`... Type just `;` after a space to browse all.
+`;F`, `;h`, `;c`, `;kB`, `;Vm`, `;Ea`, `;ts` ‡, `;hv` hν, `;ang` Å, `;config`, `;lambda`, `;sigma`, `;pi`... Type just `;` after a space to browse all.
 
 **Commands** (Ctrl/Cmd+P, search "Chem Notes"; assign hotkeys in Settings → Hotkeys):
 
@@ -33,13 +34,14 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
   (`MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O`), half-reactions with `e-`, hydrates.
   Separate species with ` + ` (spaces around the plus).
 - **Molar mass of selected formula** – shows a breakdown with mass percent, and can insert
-  "(M = 98.08 g/mol)". Uses AP periodic-table values (2 decimals, H = 1.008).
+  "(M = 98.07 g/mol)". Uses IUPAC standard atomic weights by default; switch to textbook rounding
+  (2 decimals, O = 16.00) in settings if your course's periodic table uses it.
 - **Format selection (or line) as chemistry** – converts text you pasted or typed with chem
   mode off. Also understands bare charges (`Na+ Cl-`), `*` hydrates and `_x` / `^{...}`.
 - **Convert selection back to plain text** – the reverse (H₂O → H2O, Fe³⁺ → Fe^3+).
 - **Toggle subscript / superscript on selection**, **Insert → / ⇌**.
 
-**AP Chem tools**
+**Chemistry tools**
 
 - **Stoichiometry helper** – put the cursor on a reaction (it doesn't need to be balanced) and run
   the command. Type the grams or moles you have; it balances the equation, converts to moles,
@@ -56,6 +58,14 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
 **Rendering.** A ```` ```chem ```` code block shows plain-text lines formatted, and inline code
 like `` `ce: CuSO4*5H2O` `` renders as CuSO₄·5H₂O in reading view. Handy if you want the
 source to stay searchable as "H2O".
+
+## Settings
+
+- Chem mode on/off, and each live conversion (subscripts, caret superscripts, arrows) separately
+- Symbol menu trigger character (default `;`)
+- Atomic masses: Standard (IUPAC) or Textbook (2 decimals)
+- Molar mass decimal places
+- Noble-gas shorthand for electron configurations
 
 ## Install (manual, before it's in the community store)
 
