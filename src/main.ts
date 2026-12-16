@@ -33,6 +33,7 @@ import {
 	unformatChem,
 } from "./chem";
 import { electronConfig } from "./config";
+import { MassPrecision, setMassPrecision } from "./elements";
 import { ConfigSuggest, PeriodicTableModal, StoichModal } from "./ui";
 
 interface ChemSettings {
@@ -43,6 +44,7 @@ interface ChemSettings {
 	snippetTrigger: string;
 	massDecimals: number;
 	configShorthand: boolean;
+	massPrecision: MassPrecision;
 }
 
 const DEFAULTS: ChemSettings = {
@@ -53,6 +55,7 @@ const DEFAULTS: ChemSettings = {
 	snippetTrigger: ";",
 	massDecimals: 2,
 	configShorthand: true,
+	massPrecision: "standard",
 };
 
 export default class ChemNotesPlugin extends Plugin {
@@ -61,6 +64,7 @@ export default class ChemNotesPlugin extends Plugin {
 
 	async onload() {
 		this.settings = Object.assign({}, DEFAULTS, await this.loadData());
+		setMassPrecision(this.settings.massPrecision);
 
 		// --- Chem mode toggle -------------------------------------------------
 		this.statusEl = this.addStatusBarItem();
@@ -133,7 +137,7 @@ export default class ChemNotesPlugin extends Plugin {
 			),
 		);
 
-		// --- AP Chem tools ------------------------------------------------------
+		// --- Chemistry tools ------------------------------------------------------
 		this.addCommand({
 			id: "stoichiometry",
 			name: "Stoichiometry helper (equation on current line)",
@@ -511,6 +515,20 @@ class ChemSettingTab extends PluginSettingTab {
 			.setName("Noble-gas shorthand for electron configurations")
 			.setDesc("On: [Ar]4s²3d⁶. Off: 1s²2s²2p⁶3s²3p⁶4s²3d⁶. The ;config menu always offers both.")
 			.addToggle((t) => t.setValue(p.settings.configShorthand).onChange(async (v) => ((p.settings.configShorthand = v), await save())));
+		new Setting(containerEl)
+			.setName("Atomic masses")
+			.setDesc("Standard uses full IUPAC values (S = 32.06, O = 15.999). Textbook rounds to two decimals (O = 16.00, H = 1.008), like the periodic tables in most courses and exams.")
+			.addDropdown((d) =>
+				d
+					.addOption("standard", "Standard (IUPAC)")
+					.addOption("textbook", "Textbook (2 decimals)")
+					.setValue(p.settings.massPrecision)
+					.onChange(async (v) => {
+						p.settings.massPrecision = v as MassPrecision;
+						setMassPrecision(p.settings.massPrecision);
+						await save();
+					}),
+			);
 		new Setting(containerEl)
 			.setName("Molar mass decimal places")
 			.addSlider((s) =>

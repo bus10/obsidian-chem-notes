@@ -1,6 +1,6 @@
-// Standard atomic weights (IUPAC conventional values). They are rounded below to two
-// decimal places (hydrogen keeps 1.008), matching the AP Chemistry periodic table, so
-// answers line up with what class and the exam expect. Radioactive elements use the mass number of
+// Standard atomic weights (IUPAC conventional values). Users can switch to "textbook"
+// rounding (two decimal places, hydrogen keeps 1.008), which matches the periodic
+// tables printed in most general-chemistry textbooks and exams. Radioactive elements use the mass number of
 // the most stable / most common isotope.
 const RAW_MASS: Record<string, number> = {
 	H: 1.008, He: 4.0026, Li: 6.94, Be: 9.0122, B: 10.81, C: 12.011, N: 14.007, O: 15.999,
@@ -21,9 +21,21 @@ const RAW_MASS: Record<string, number> = {
 	Nh: 286, Fl: 289, Mc: 290, Lv: 293, Ts: 294, Og: 294,
 };
 
-export const ATOMIC_MASS: Record<string, number> = Object.fromEntries(
-	Object.entries(RAW_MASS).map(([el, m]) => [el, el === "H" ? m : Math.round(m * 100) / 100]),
-);
+export type MassPrecision = "standard" | "textbook";
+
+const rounded = (el: string, m: number) => (el === "H" ? m : Math.round(m * 100) / 100);
+
+/** Atomic masses in use. Mutated in place by setMassPrecision so every module sees the change. */
+export const ATOMIC_MASS: Record<string, number> = { ...RAW_MASS };
+let currentPrecision: MassPrecision = "standard";
+
+export function setMassPrecision(mode: MassPrecision): void {
+	currentPrecision = mode;
+	for (const [el, m] of Object.entries(RAW_MASS)) ATOMIC_MASS[el] = mode === "textbook" ? rounded(el, m) : m;
+	// Only called at runtime (after module init), so ELEMENTS below is defined.
+	for (const e of ELEMENTS) e.mass = ATOMIC_MASS[e.symbol];
+}
+export const getMassPrecision = () => currentPrecision;
 
 // ---------------------------------------------------------------------------
 // Element details: name, Pauling electronegativity, common charges.
