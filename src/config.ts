@@ -91,7 +91,10 @@ function render(f: Filling, skip: Set<string> = new Set()): string {
 
 /** Parse "Fe", "Fe3+", "Fe^3+", "Fe³⁺", "O2-", "26" into an element and charge. */
 export function parseAtomOrIon(text: string): { z: number; charge: number } {
-	const t = text.trim().replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]/g, (c) => "0123456789+-"["⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻".indexOf(c)]).replace("^", "");
+	const t = text
+		.trim()
+		.replace(/[₀₁₂₃₄₅₆₇₈₉]/g, (c) => String("₀₁₂₃₄₅₆₇₈₉".indexOf(c)))
+		.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]/g, (c) => "0123456789+-"["⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻".indexOf(c)]).replace("^", "");
 	if (/^\d+$/.test(t)) {
 		const z = parseInt(t, 10);
 		if (z < 1 || z > ELEMENTS.length) throw new ChemError(`No element with atomic number ${z}`);

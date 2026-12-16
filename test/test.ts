@@ -87,6 +87,7 @@ eq("config H", electronConfig("H").short, "1s¹");
 eq("config Pb", electronConfig("Pb").short, "[Xe]6s²4f¹⁴5d¹⁰6p²");
 eq("config Zn2+", electronConfig("Zn2+").short, "[Ar]3d¹⁰");
 eq("config Sn2+", electronConfig("Sn2+").short, "[Kr]5s²4d¹⁰");
+eq("config subscript-typed ion", electronConfig("Fe₃+").short, "[Ar]3d⁵");
 eq("config by Z", electronConfig("26").label, "Fe");
 // Sig figs
 eq("sigfigs", ["25.0","0.00250","1500","1500.","2","1.20e3","6.02 x 10^23"].map(sigFigs), [3,3,2,4,1,3,3]);

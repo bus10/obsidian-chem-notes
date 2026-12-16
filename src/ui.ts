@@ -30,7 +30,7 @@ export class ConfigSuggest extends EditorSuggest<ConfigChoice> {
 		if (!t) return null;
 		const before = editor.getLine(cursor.line).slice(0, cursor.ch);
 		const esc = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		const m = new RegExp(`(?:^|[\\s(])(${esc}config\\s+([A-Za-z0-9^+\\-⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]*))$`).exec(before);
+		const m = new RegExp(`(?:^|[\\s(])(${esc}config\\s+([A-Za-z0-9^+\\-⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀₁₂₃₄₅₆₇₈₉]*))$`).exec(before);
 		if (!m) return null;
 		return { start: { line: cursor.line, ch: cursor.ch - m[1].length }, end: cursor, query: m[2] };
 	}

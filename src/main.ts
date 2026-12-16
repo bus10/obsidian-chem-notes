@@ -197,6 +197,7 @@ export default class ChemNotesPlugin extends Plugin {
 		if (!s.chemMode || from !== to || text.length !== 1) return false;
 		if (view.composing) return false;
 		if (this.inCodeOrMath(view, from)) return false;
+		if (this.inConfigQuery(view, from)) return false;
 
 		const doc = view.state.doc;
 		const before = doc.sliceString(Math.max(0, from - 2), from);
@@ -209,6 +210,16 @@ export default class ChemNotesPlugin extends Plugin {
 			userEvent: "input.type",
 		});
 		return true;
+	}
+
+	/** Leave ";config Fe3+" alone so the configuration menu keeps matching. */
+	private inConfigQuery(view: EditorView, pos: number): boolean {
+		const t = this.settings.snippetTrigger;
+		if (!t) return false;
+		const line = view.state.doc.lineAt(pos);
+		const before = line.text.slice(0, pos - line.from);
+		const esc = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		return new RegExp(`(?:^|[\\s(])${esc}config\\s+\\S*$`).test(before);
 	}
 
 	private inCodeOrMath(view: EditorView, pos: number): boolean {
@@ -312,12 +323,17 @@ export default class ChemNotesPlugin extends Plugin {
 	private configCommand(editor: Editor) {
 		const sel = editor.getSelection().trim();
 		let target = sel;
+		let insertAt: EditorPosition | null = editor.somethingSelected() ? editor.getCursor("to") : null;
 		if (!target) {
 			const cur = editor.getCursor();
 			const line = editor.getLine(cur.line);
 			const re = /[A-Z][a-z]?(?:\^?\d*[+\-]|[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?/g;
 			let m: RegExpExecArray | null;
-			while ((m = re.exec(line))) if (m.index <= cur.ch && cur.ch <= m.index + m[0].length) target = m[0];
+			while ((m = re.exec(line)))
+				if (m.index <= cur.ch && cur.ch <= m.index + m[0].length) {
+					target = m[0];
+					insertAt = { line: cur.line, ch: m.index + m[0].length };
+				}
 		}
 		if (!target) {
 			new Notice("Select an element or ion, like Fe or Fe3+");
@@ -326,8 +342,7 @@ export default class ChemNotesPlugin extends Plugin {
 		try {
 			const r = electronConfig(target);
 			const cfg = this.settings.configShorthand ? r.short : r.full;
-			const to = editor.somethingSelected() ? editor.getCursor("to") : editor.getCursor();
-			editor.replaceRange(`: ${cfg}`, to);
+			editor.replaceRange(`: ${cfg}`, insertAt ?? editor.getCursor());
 		} catch (e) {
 			new Notice(e instanceof ChemError ? e.message : (e as Error).message, 6000);
 		}
