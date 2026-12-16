@@ -1,0 +1,22 @@
+.chem-status.is-active { color: var(--text-accent); }
+
+.chem-block {
+  font-family: var(--font-text);
+  font-size: 1.05em;
+  line-height: 1.8;
+  padding: 0.5em 1em;
+  border-left: 3px solid var(--interactive-accent);
+  background: var(--background-secondary);
+  border-radius: var(--radius-s);
+}
+.chem-inline { font-family: var(--font-text); }
+
+.chem-suggest { display: flex; gap: 0.75em; align-items: baseline; }
+.chem-suggest-insert { min-width: 3.5em; font-weight: 600; }
+.chem-suggest-key { color: var(--text-accent); font-family: var(--font-monospace); font-size: 0.9em; }
+.chem-suggest-desc { color: var(--text-muted); font-size: 0.9em; margin-left: auto; }
+
+.chem-mass-table { width: 100%; border-collapse: collapse; margin-bottom: 0.75em; }
+.chem-mass-table th, .chem-mass-table td { padding: 0.3em 0.6em; text-align: right; border-bottom: 1px solid var(--background-modifier-border); }
+.chem-mass-table th:first-child, .chem-mass-table td:first-child { text-align: left; }
+.chem-mass-total { font-size: 1.2em; font-weight: 600; }

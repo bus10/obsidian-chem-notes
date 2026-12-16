@@ -1,0 +1,427 @@
+import {
+	App,
+	Editor,
+	EditorPosition,
+	EditorSuggest,
+	EditorSuggestContext,
+	EditorSuggestTriggerInfo,
+	MarkdownView,
+	Modal,
+	Notice,
+	Plugin,
+	PluginSettingTab,
+	Setting,
+	TFile,
+} from "obsidian";
+import { EditorView } from "@codemirror/view";
+import { syntaxTree } from "@codemirror/language";
+import type { SyntaxNode } from "@lezer/common";
+import {
+	ChemError,
+	SNIPPETS,
+	Snippet,
+	balance,
+	formatChem,
+	fromSub,
+	fromSup,
+	isSubChar,
+	isSupChar,
+	liveConvert,
+	molarMass,
+	toSub,
+	toSup,
+	unformatChem,
+} from "./chem";
+
+interface ChemSettings {
+	chemMode: boolean;
+	liveSubscripts: boolean;
+	liveSuperscripts: boolean;
+	liveArrows: boolean;
+	snippetTrigger: string;
+	massDecimals: number;
+}
+
+const DEFAULTS: ChemSettings = {
+	chemMode: true,
+	liveSubscripts: true,
+	liveSuperscripts: true,
+	liveArrows: true,
+	snippetTrigger: ";",
+	massDecimals: 2,
+};
+
+export default class ChemNotesPlugin extends Plugin {
+	settings!: ChemSettings;
+	private statusEl: HTMLElement | null = null;
+
+	async onload() {
+		this.settings = Object.assign({}, DEFAULTS, await this.loadData());
+
+		// --- Chem mode toggle -------------------------------------------------
+		this.statusEl = this.addStatusBarItem();
+		this.statusEl.addClass("chem-status", "mod-clickable");
+		this.statusEl.setAttr("aria-label", "Toggle chem mode (auto subscripts, charges and arrows)");
+		this.statusEl.onClickEvent(() => this.toggleChemMode());
+		this.addRibbonIcon("flask-conical", "Toggle chem mode", () => this.toggleChemMode());
+		this.refreshStatus();
+
+		this.addCommand({
+			id: "toggle-chem-mode",
+			name: "Toggle chem mode (live subscripts, charges, arrows)",
+			callback: () => this.toggleChemMode(),
+		});
+
+		// --- Live typing ------------------------------------------------------
+		this.registerEditorExtension(EditorView.inputHandler.of((view, from, to, text) => this.handleInput(view, from, to, text)));
+
+		// --- Editing commands -------------------------------------------------
+		this.addCommand({
+			id: "format-selection",
+			name: "Format selection (or line) as chemistry",
+			editorCallback: (editor) => this.transformSelectionOrLine(editor, formatChem),
+		});
+		this.addCommand({
+			id: "unformat-selection",
+			name: "Convert selection (or line) back to plain text",
+			editorCallback: (editor) => this.transformSelectionOrLine(editor, unformatChem),
+		});
+		this.addCommand({
+			id: "toggle-subscript",
+			name: "Toggle subscript on selection",
+			editorCallback: (editor) =>
+				this.transformSelection(editor, (s) => ([...s].every((c) => isSubChar(c) || /\s/.test(c)) ? fromSub(s) : toSub(s))),
+		});
+		this.addCommand({
+			id: "toggle-superscript",
+			name: "Toggle superscript on selection",
+			editorCallback: (editor) =>
+				this.transformSelection(editor, (s) => ([...s].every((c) => isSupChar(c) || /\s/.test(c)) ? fromSup(s) : toSup(s))),
+		});
+		this.addCommand({
+			id: "balance-equation",
+			name: "Balance equation (selection or current line)",
+			editorCallback: (editor) => this.balanceCommand(editor),
+		});
+		this.addCommand({
+			id: "molar-mass",
+			name: "Molar mass of selected formula",
+			editorCallback: (editor) => this.molarMassCommand(editor),
+		});
+		this.addCommand({
+			id: "insert-arrow",
+			name: "Insert reaction arrow →",
+			editorCallback: (editor) => editor.replaceSelection(" → "),
+		});
+		this.addCommand({
+			id: "insert-equilibrium",
+			name: "Insert equilibrium arrow ⇌",
+			editorCallback: (editor) => editor.replaceSelection(" ⇌ "),
+		});
+
+		// --- Symbol quick-insert (;delta, ;Ksp, ;NA ...) -----------------------
+		this.registerEditorSuggest(new SnippetSuggest(this.app, this));
+
+		// --- Rendering: ```chem blocks and `ce: ...` inline code ----------------
+		this.registerMarkdownCodeBlockProcessor("chem", (source, el) => {
+			const box = el.createDiv({ cls: "chem-block" });
+			for (const line of source.replace(/\n$/, "").split("\n")) {
+				box.createDiv({ cls: "chem-line", text: formatChem(line) || " " });
+			}
+		});
+		this.registerMarkdownPostProcessor((el) => {
+			el.querySelectorAll("code").forEach((code) => {
+				if (code.parentElement?.tagName === "PRE") return;
+				const m = /^ce[:\s]\s*(.*)$/s.exec(code.textContent ?? "");
+				if (!m) return;
+				const span = createSpan({ cls: "chem-inline", text: formatChem(m[1]) });
+				code.replaceWith(span);
+			});
+		});
+
+		this.addSettingTab(new ChemSettingTab(this.app, this));
+	}
+
+	async saveSettings() {
+		await this.saveData(this.settings);
+	}
+
+	async toggleChemMode() {
+		this.settings.chemMode = !this.settings.chemMode;
+		await this.saveSettings();
+		this.refreshStatus();
+		new Notice(`Chem mode ${this.settings.chemMode ? "on: H2O → H₂O as you type" : "off"}`);
+	}
+
+	refreshStatus() {
+		if (!this.statusEl) return;
+		this.statusEl.setText(this.settings.chemMode ? "⚗ Chem: on" : "⚗ Chem: off");
+		this.statusEl.toggleClass("is-active", this.settings.chemMode);
+	}
+
+	// -----------------------------------------------------------------------
+	// Live conversion while typing
+	// -----------------------------------------------------------------------
+
+	private handleInput(view: EditorView, from: number, to: number, text: string): boolean {
+		const s = this.settings;
+		if (!s.chemMode || from !== to || text.length !== 1) return false;
+		if (view.composing) return false;
+		if (this.inCodeOrMath(view, from)) return false;
+
+		const doc = view.state.doc;
+		const before = doc.sliceString(Math.max(0, from - 2), from);
+		const res = liveConvert(before, text, s);
+		if (!res) return false;
+		const start = from - res.back;
+		view.dispatch({
+			changes: { from: start, to, insert: res.insert },
+			selection: { anchor: start + res.insert.length },
+			userEvent: "input.type",
+		});
+		return true;
+	}
+
+	private inCodeOrMath(view: EditorView, pos: number): boolean {
+		try {
+			for (let node: SyntaxNode | null = syntaxTree(view.state).resolveInner(pos, -1); node; node = node.parent) {
+				if (/code|math|frontmatter|url|link/i.test(node.name)) return true;
+			}
+		} catch {
+			/* no syntax tree yet */
+		}
+		// Fallback for inline $math$ and `code` on the current line
+		const line = view.state.doc.lineAt(pos);
+		const before = line.text.slice(0, pos - line.from);
+		const count = (ch: string) => before.split(ch).length - 1;
+		return count("`") % 2 === 1 || count("$") % 2 === 1;
+	}
+
+	// -----------------------------------------------------------------------
+	// Commands
+	// -----------------------------------------------------------------------
+
+	private transformSelection(editor: Editor, fn: (s: string) => string) {
+		const sel = editor.getSelection();
+		if (!sel) {
+			new Notice("Select some text first");
+			return;
+		}
+		editor.replaceSelection(fn(sel));
+	}
+
+	private transformSelectionOrLine(editor: Editor, fn: (s: string) => string) {
+		if (editor.somethingSelected()) {
+			editor.replaceSelection(fn(editor.getSelection()));
+			return;
+		}
+		const line = editor.getCursor().line;
+		const text = editor.getLine(line);
+		editor.replaceRange(fn(text), { line, ch: 0 }, { line, ch: text.length });
+	}
+
+	private balanceCommand(editor: Editor) {
+		let from: EditorPosition;
+		let to: EditorPosition;
+		let text: string;
+		if (editor.somethingSelected()) {
+			from = editor.getCursor("from");
+			to = editor.getCursor("to");
+			text = editor.getSelection();
+		} else {
+			const line = editor.getCursor().line;
+			const full = editor.getLine(line);
+			// Keep any list bullet / leading text before the equation, e.g. "- " or "1. "
+			const lead = /^(\s*(?:[-*+]|\d+\.)\s+)?/.exec(full)?.[0] ?? "";
+			from = { line, ch: lead.length };
+			to = { line, ch: full.length };
+			text = full.slice(lead.length);
+		}
+		try {
+			const res = balance(text);
+			editor.replaceRange(res.text, from, to);
+			new Notice(`Balanced: ${res.text}`);
+		} catch (e) {
+			new Notice(e instanceof ChemError ? e.message : `Couldn't balance: ${(e as Error).message}`, 6000);
+		}
+	}
+
+	private molarMassCommand(editor: Editor) {
+		const sel = editor.getSelection().trim();
+		const word = sel || this.formulaAtCursor(editor);
+		if (!word) {
+			new Notice("Select a formula (like H2SO4) first");
+			return;
+		}
+		try {
+			const res = molarMass(word);
+			new MolarMassModal(this.app, res, this.settings.massDecimals, (insert) => {
+				const to = editor.somethingSelected() ? editor.getCursor("to") : editor.getCursor();
+				editor.replaceRange(insert, to);
+			}).open();
+		} catch (e) {
+			new Notice(e instanceof ChemError ? e.message : (e as Error).message, 6000);
+		}
+	}
+
+	private formulaAtCursor(editor: Editor): string {
+		const cur = editor.getCursor();
+		const line = editor.getLine(cur.line);
+		const re = /[A-Z(\[][A-Za-z0-9()\[\]·*₀-₉]*/g;
+		let m: RegExpExecArray | null;
+		while ((m = re.exec(line))) {
+			if (m.index <= cur.ch && cur.ch <= m.index + m[0].length) return m[0];
+		}
+		return "";
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Molar mass modal
+// ---------------------------------------------------------------------------
+
+class MolarMassModal extends Modal {
+	constructor(
+		app: App,
+		private res: ReturnType<typeof molarMass>,
+		private decimals: number,
+		private onInsert: (text: string) => void,
+	) {
+		super(app);
+	}
+	onOpen() {
+		const { contentEl, res } = this;
+		const d = this.decimals;
+		this.titleEl.setText(`Molar mass of ${res.formula}`);
+		const table = contentEl.createEl("table", { cls: "chem-mass-table" });
+		const head = table.createEl("tr");
+		["Element", "Count", "Atomic mass", "Subtotal", "Mass %"].forEach((h) => head.createEl("th", { text: h }));
+		for (const r of res.breakdown) {
+			const tr = table.createEl("tr");
+			tr.createEl("td", { text: r.element });
+			tr.createEl("td", { text: String(r.count) });
+			tr.createEl("td", { text: String(r.mass) });
+			tr.createEl("td", { text: r.subtotal.toFixed(d) });
+			tr.createEl("td", { text: r.percent.toFixed(1) + "%" });
+		}
+		const total = res.total.toFixed(d);
+		contentEl.createEl("p", { cls: "chem-mass-total", text: `Total: ${total} g/mol` });
+		new Setting(contentEl)
+			.addButton((b) =>
+				b
+					.setButtonText("Insert “(M = … g/mol)”")
+					.setCta()
+					.onClick(() => {
+						this.onInsert(` (M = ${total} g/mol)`);
+						this.close();
+					}),
+			)
+			.addButton((b) =>
+				b.setButtonText("Copy value").onClick(async () => {
+					await navigator.clipboard.writeText(total);
+					new Notice("Copied");
+				}),
+			);
+	}
+	onClose() {
+		this.contentEl.empty();
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Symbol quick-insert popup
+// ---------------------------------------------------------------------------
+
+class SnippetSuggest extends EditorSuggest<Snippet> {
+	constructor(app: App, private plugin: ChemNotesPlugin) {
+		super(app);
+		this.limit = 12;
+		this.setInstructions([
+			{ command: "↑↓", purpose: "choose" },
+			{ command: "↵", purpose: "insert" },
+			{ command: "esc", purpose: "dismiss" },
+		]);
+	}
+
+	onTrigger(cursor: EditorPosition, editor: Editor, _file: TFile | null): EditorSuggestTriggerInfo | null {
+		const t = this.plugin.settings.snippetTrigger;
+		if (!t) return null;
+		const before = editor.getLine(cursor.line).slice(0, cursor.ch);
+		const esc = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		const m = new RegExp(`(?:^|[\\s(])(${esc}([A-Za-z]*))$`).exec(before);
+		if (!m) return null;
+		return { start: { line: cursor.line, ch: cursor.ch - m[1].length }, end: cursor, query: m[2] };
+	}
+
+	getSuggestions(ctx: EditorSuggestContext): Snippet[] {
+		const q = ctx.query.toLowerCase();
+		if (!q) return SNIPPETS;
+		const exact = SNIPPETS.filter((s) => s.key.toLowerCase() === q);
+		const starts = SNIPPETS.filter((s) => s.key.toLowerCase().startsWith(q) && !exact.includes(s));
+		const inDesc = SNIPPETS.filter((s) => s.desc.toLowerCase().includes(q) && !exact.includes(s) && !starts.includes(s));
+		return [...exact, ...starts, ...inDesc];
+	}
+
+	renderSuggestion(s: Snippet, el: HTMLElement) {
+		el.addClass("chem-suggest");
+		el.createSpan({ cls: "chem-suggest-insert", text: s.insert });
+		el.createSpan({ cls: "chem-suggest-key", text: this.plugin.settings.snippetTrigger + s.key });
+		el.createSpan({ cls: "chem-suggest-desc", text: s.desc });
+	}
+
+	selectSuggestion(s: Snippet) {
+		const ctx = this.context;
+		if (!ctx) return;
+		ctx.editor.replaceRange(s.insert, ctx.start, ctx.end);
+		ctx.editor.setCursor({ line: ctx.start.line, ch: ctx.start.ch + s.insert.length });
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+class ChemSettingTab extends PluginSettingTab {
+	constructor(app: App, private plugin: ChemNotesPlugin) {
+		super(app, plugin);
+	}
+	display() {
+		const { containerEl } = this;
+		containerEl.empty();
+		const p = this.plugin;
+		const save = async () => {
+			await p.saveSettings();
+			p.refreshStatus();
+		};
+
+		new Setting(containerEl)
+			.setName("Chem mode")
+			.setDesc("Convert formulas as you type. Also toggled from the status bar, the flask icon, or the command palette.")
+			.addToggle((t) => t.setValue(p.settings.chemMode).onChange(async (v) => ((p.settings.chemMode = v), await save())));
+		new Setting(containerEl)
+			.setName("Automatic subscripts")
+			.setDesc("A digit typed right after a letter or ) becomes a subscript: H2O → H₂O. Coefficients like 2H₂ stay normal.")
+			.addToggle((t) => t.setValue(p.settings.liveSubscripts).onChange(async (v) => ((p.settings.liveSubscripts = v), await save())));
+		new Setting(containerEl)
+			.setName("Caret superscripts")
+			.setDesc("Type ^ then a charge or exponent: Fe^3+ → Fe³⁺, 10^-4 → 10⁻⁴.")
+			.addToggle((t) => t.setValue(p.settings.liveSuperscripts).onChange(async (v) => ((p.settings.liveSuperscripts = v), await save())));
+		new Setting(containerEl)
+			.setName("Arrows")
+			.setDesc("-> becomes →, <=> becomes ⇌, <-> becomes ↔.")
+			.addToggle((t) => t.setValue(p.settings.liveArrows).onChange(async (v) => ((p.settings.liveArrows = v), await save())));
+		new Setting(containerEl)
+			.setName("Symbol menu trigger")
+			.setDesc("Type this then a name to insert symbols and constants, e.g. ;delta → Δ, ;Ksp → Kₛₚ, ;NA → Avogadro's number. Leave empty to turn off.")
+			.addText((t) => t.setValue(p.settings.snippetTrigger).onChange(async (v) => ((p.settings.snippetTrigger = v.trim()), await save())));
+		new Setting(containerEl)
+			.setName("Molar mass decimal places")
+			.addSlider((s) =>
+				s
+					.setLimits(0, 4, 1)
+					.setDynamicTooltip()
+					.setValue(p.settings.massDecimals)
+					.onChange(async (v) => ((p.settings.massDecimals = v), await save())),
+			);
+	}
+}

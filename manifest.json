@@ -1,0 +1,9 @@
+{
+  "id": "chem-notes",
+  "name": "Chem Notes",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Fast chemistry note-taking: automatic subscripts, charges and reaction arrows as you type, an equation balancer, a molar mass calculator and a symbol menu.",
+  "author": "bus10",
+  "isDesktopOnly": false
+}
