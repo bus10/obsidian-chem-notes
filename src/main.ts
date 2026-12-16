@@ -34,7 +34,8 @@ import {
 } from "./chem";
 import { electronConfig } from "./config";
 import { MassPrecision, setMassPrecision } from "./elements";
-import { ConfigSuggest, PeriodicTableModal, StoichModal } from "./ui";
+import { ConfigSuggest, InsertActions, NameModal, PeriodicTableModal, SigFigModal, StoichModal } from "./ui";
+import { calculate } from "./units";
 
 interface ChemSettings {
 	chemMode: boolean;
@@ -154,6 +155,30 @@ export default class ChemNotesPlugin extends Plugin {
 			callback: () => this.openPeriodicTable(),
 		});
 		this.addRibbonIcon("table-2", "Periodic table", () => this.openPeriodicTable());
+		this.addCommand({
+			id: "formula-name",
+			name: "Convert formula ⇄ name",
+			editorCallback: (editor) => new NameModal(this.app, editor.getSelection().trim(), this.insertActions(editor)).open(),
+		});
+		this.addCommand({
+			id: "sig-fig-calculator",
+			name: "Units & significant figures calculator",
+			editorCallback: (editor) => new SigFigModal(this.app, editor.getSelection().trim(), this.insertActions(editor)).open(),
+		});
+		this.addCommand({
+			id: "count-sig-figs",
+			name: "Count significant figures in selection",
+			editorCallback: (editor) => {
+				const sel = editor.getSelection().trim();
+				if (!sel) return void new Notice("Select a number first");
+				try {
+					const r = calculate(sel);
+					new Notice(r.kind === "count" ? `${sel}: ${r.answer}` : `${r.answer}${r.sigFigs ? ` (${r.sigFigs} sig figs)` : ""}`);
+				} catch (e) {
+					new Notice(e instanceof ChemError ? e.message : (e as Error).message, 6000);
+				}
+			},
+		});
 
 		// --- Rendering: ```chem blocks and `ce: ...` inline code ----------------
 		this.registerMarkdownCodeBlockProcessor("chem", (source, el) => {
@@ -359,6 +384,18 @@ export default class ChemNotesPlugin extends Plugin {
 			editor ? (text) => editor.replaceSelection(text) : null,
 			this.settings.configShorthand,
 		).open();
+	}
+
+	private insertActions(editor: Editor): InsertActions {
+		return {
+			hasSelection: editor.somethingSelected(),
+			replace: (text) => editor.replaceSelection(text),
+			after: (text) => {
+				const to = editor.getCursor("to");
+				editor.replaceRange(text, to);
+				editor.setCursor({ line: to.line, ch: to.ch + text.length });
+			},
+		};
 	}
 
 	private formulaAtCursor(editor: Editor): string {

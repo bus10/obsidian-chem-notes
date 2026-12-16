@@ -51,6 +51,27 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
   `1s²2s²2p⁶3s²3p⁶4s²3d⁶`. Works for ions too: `;config Fe3+` gives `[Ar]3d⁵` (4s electrons
   leave first), `;config O2-`, `;config Cu+`. Handles exceptions like Cr and Cu. There's also a
   command that adds the configuration after a selected element.
+- **Formula ⇄ name** – select a formula or a name and run "Convert formula ⇄ name" (or run it
+  with nothing selected and type). `Fe2(SO4)3` gives iron(III) sulfate and `iron(III) sulfate` gives
+  Fe₂(SO₄)₃. It knows ionic compounds with Roman numerals and polyatomic ions, acids
+  (H₂SO₄ sulfuric acid, HCl(aq) hydrochloric acid), binary molecular compounds with prefixes
+  (N₂O₄ dinitrogen tetroxide), hydrates (CuSO₄·5H₂O copper(II) sulfate pentahydrate), single ions
+  (SO₄²⁻ sulfate ion), elements and common names like ammonia and methane. Older names such as
+  ferric sulfate are shown too and accepted as input. "Insert" replaces the selection; "Insert both"
+  keeps it and adds the other form in brackets.
+- **Units & significant figures** – one box for three jobs:
+  - a number tells you its sig figs: `0.00250` has 3, `1500` has 2 (and it tells you why)
+  - a calculation is rounded by the sig-fig rules: `12.0 * 3.456 / 2.1` = 20., `25.0 + 3.14159`
+    = 28.1, `-log(2.50 x 10^-4)` = 3.602, `10^-4.75` = 1.8 × 10⁻⁵. Mixed steps such as
+    `(12.0 + 3.456) * 2.10` are handled without rounding in the middle
+  - a conversion keeps the sig figs of your measurement: `25.0 mL to L` = 0.0250 L,
+    `1.50 atm to kPa` = 152 kPa, `37.0 °C to K` = 310.2 K, `8.3145 J/(mol K) to cal/(mol K)`.
+    Add a formula to go between grams and moles: `5.00 g NaCl to mol` = 0.0856 mol,
+    `0.100 M NaCl to g/L` = 5.84 g/L. Understands SI prefixes, L, M, atm, torr, mmHg, bar,
+    psi, cal, eV, Å, °C, °F, inches, pounds and more. `123456 to 3 sf` just rounds.
+
+  "Insert answer" puts in the result; "Insert with working" adds "25.0 mL = 0.0250 L". There's
+  also a quick "Count significant figures in selection" command.
 - **Periodic table** – the table icon in the ribbon or the "Open periodic table" command. Search by
   name, symbol or number; click an element to see molar mass, electronegativity, common charges and
   electron configuration, and insert any of them. Double-click inserts the symbol.
@@ -84,5 +105,5 @@ Works on desktop and mobile (copy the same folder into the vault on your phone, 
 ```
 npm install
 npm run build      # builds main.js
-npm test           # formatter, live typing, balancer and molar mass tests
+npm test           # formatter, live typing, balancer, naming, sig-fig and unit tests
 ```

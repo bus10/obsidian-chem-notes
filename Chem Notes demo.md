@@ -20,6 +20,21 @@ CuSO4*5H2O and Ca3(PO4)2
 
 - Al + O2 -> Al2O3   (try 10.0 g Al and 10.0 g O2)
 
+## Formula ⇄ name (select one, run "Convert formula ⇄ name")
+
+- Fe2(SO4)3
+- copper(II) sulfate pentahydrate
+- dinitrogen pentoxide
+- HClO4
+
+## Units and sig figs (select one, run "Units & significant figures calculator")
+
+- 12.0 * 3.456 / 2.1
+- -log(2.50 x 10^-4)
+- 25.0 mL to L
+- 5.00 g NaCl to mol
+- 37.0 °C to K
+
 ## Electron configurations
 
 Type ;config Fe then ;config Fe3+ then ;config Cu
