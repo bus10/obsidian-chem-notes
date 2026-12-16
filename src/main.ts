@@ -32,6 +32,8 @@ import {
 	toSup,
 	unformatChem,
 } from "./chem";
+import { electronConfig } from "./config";
+import { ConfigSuggest, PeriodicTableModal, StoichModal } from "./ui";
 
 interface ChemSettings {
 	chemMode: boolean;
@@ -40,6 +42,7 @@ interface ChemSettings {
 	liveArrows: boolean;
 	snippetTrigger: string;
 	massDecimals: number;
+	configShorthand: boolean;
 }
 
 const DEFAULTS: ChemSettings = {
@@ -49,6 +52,7 @@ const DEFAULTS: ChemSettings = {
 	liveArrows: true,
 	snippetTrigger: ";",
 	massDecimals: 2,
+	configShorthand: true,
 };
 
 export default class ChemNotesPlugin extends Plugin {
@@ -121,6 +125,31 @@ export default class ChemNotesPlugin extends Plugin {
 
 		// --- Symbol quick-insert (;delta, ;Ksp, ;NA ...) -----------------------
 		this.registerEditorSuggest(new SnippetSuggest(this.app, this));
+		this.registerEditorSuggest(
+			new ConfigSuggest(
+				this.app,
+				() => this.settings.snippetTrigger,
+				() => this.settings.configShorthand,
+			),
+		);
+
+		// --- AP Chem tools ------------------------------------------------------
+		this.addCommand({
+			id: "stoichiometry",
+			name: "Stoichiometry helper (equation on current line)",
+			editorCallback: (editor) => this.stoichCommand(editor),
+		});
+		this.addCommand({
+			id: "electron-config",
+			name: "Electron configuration of selected element or ion",
+			editorCallback: (editor) => this.configCommand(editor),
+		});
+		this.addCommand({
+			id: "periodic-table",
+			name: "Open periodic table",
+			callback: () => this.openPeriodicTable(),
+		});
+		this.addRibbonIcon("table-2", "Periodic table", () => this.openPeriodicTable());
 
 		// --- Rendering: ```chem blocks and `ce: ...` inline code ----------------
 		this.registerMarkdownCodeBlockProcessor("chem", (source, el) => {
@@ -262,6 +291,55 @@ export default class ChemNotesPlugin extends Plugin {
 		} catch (e) {
 			new Notice(e instanceof ChemError ? e.message : (e as Error).message, 6000);
 		}
+	}
+
+	private stoichCommand(editor: Editor) {
+		let text: string;
+		let insertLine: number;
+		if (editor.somethingSelected()) {
+			text = editor.getSelection();
+			insertLine = editor.getCursor("to").line;
+		} else {
+			insertLine = editor.getCursor().line;
+			text = editor.getLine(insertLine).replace(/^\s*(?:[-*+]|\d+\.)\s+/, "");
+		}
+		new StoichModal(this.app, text, (md) => {
+			const end = { line: insertLine, ch: editor.getLine(insertLine).length };
+			editor.replaceRange("\n\n" + md + "\n", end);
+		}).open();
+	}
+
+	private configCommand(editor: Editor) {
+		const sel = editor.getSelection().trim();
+		let target = sel;
+		if (!target) {
+			const cur = editor.getCursor();
+			const line = editor.getLine(cur.line);
+			const re = /[A-Z][a-z]?(?:\^?\d*[+\-]|[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?/g;
+			let m: RegExpExecArray | null;
+			while ((m = re.exec(line))) if (m.index <= cur.ch && cur.ch <= m.index + m[0].length) target = m[0];
+		}
+		if (!target) {
+			new Notice("Select an element or ion, like Fe or Fe3+");
+			return;
+		}
+		try {
+			const r = electronConfig(target);
+			const cfg = this.settings.configShorthand ? r.short : r.full;
+			const to = editor.somethingSelected() ? editor.getCursor("to") : editor.getCursor();
+			editor.replaceRange(`: ${cfg}`, to);
+		} catch (e) {
+			new Notice(e instanceof ChemError ? e.message : (e as Error).message, 6000);
+		}
+	}
+
+	openPeriodicTable() {
+		const editor = this.app.workspace.activeEditor?.editor ?? null;
+		new PeriodicTableModal(
+			this.app,
+			editor ? (text) => editor.replaceSelection(text) : null,
+			this.settings.configShorthand,
+		).open();
 	}
 
 	private formulaAtCursor(editor: Editor): string {
@@ -414,6 +492,10 @@ class ChemSettingTab extends PluginSettingTab {
 			.setName("Symbol menu trigger")
 			.setDesc("Type this then a name to insert symbols and constants, e.g. ;delta → Δ, ;Ksp → Kₛₚ, ;NA → Avogadro's number. Leave empty to turn off.")
 			.addText((t) => t.setValue(p.settings.snippetTrigger).onChange(async (v) => ((p.settings.snippetTrigger = v.trim()), await save())));
+		new Setting(containerEl)
+			.setName("Noble-gas shorthand for electron configurations")
+			.setDesc("On: [Ar]4s²3d⁶. Off: 1s²2s²2p⁶3s²3p⁶4s²3d⁶. The ;config menu always offers both.")
+			.addToggle((t) => t.setValue(p.settings.configShorthand).onChange(async (v) => ((p.settings.configShorthand = v), await save())));
 		new Setting(containerEl)
 			.setName("Molar mass decimal places")
 			.addSlider((s) =>

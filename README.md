@@ -24,7 +24,7 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
 
 **Symbol menu.** Type `;` then a name: `;delta` Δ, `;dH` ΔH°, `;Ksp` Kₛₚ, `;Ka` Kₐ,
 `;eq` ⇌, `;dot` ·, `;deg` °, `;ppt` ↓, `;gas` ↑, `;NA` 6.022 × 10²³ mol⁻¹, `;R`, `;Ratm`,
-`;F`, `;h`, `;c`, `;lambda`, `;sigma`, `;pi`... Type just `;` after a space to browse all.
+`;F`, `;h`, `;c`, `;config`, `;lambda`, `;sigma`, `;pi`... Type just `;` after a space to browse all.
 
 **Commands** (Ctrl/Cmd+P, search "Chem Notes"; assign hotkeys in Settings → Hotkeys):
 
@@ -38,6 +38,20 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
   mode off. Also understands bare charges (`Na+ Cl-`), `*` hydrates and `_x` / `^{...}`.
 - **Convert selection back to plain text** – the reverse (H₂O → H2O, Fe³⁺ → Fe^3+).
 - **Toggle subscript / superscript on selection**, **Insert → / ⇌**.
+
+**AP Chem tools**
+
+- **Stoichiometry helper** – put the cursor on a reaction (it doesn't need to be balanced) and run
+  the command. Type the grams or moles you have; it balances the equation, converts to moles,
+  finds the limiting reactant, theoretical yield and leftover excess, and rounds to the sig figs
+  of your inputs. "Insert into note" drops a summary table below the line.
+- **Electron configurations** – type `;config Fe` and pick `[Ar]4s²3d⁶` or the full
+  `1s²2s²2p⁶3s²3p⁶4s²3d⁶`. Works for ions too: `;config Fe3+` gives `[Ar]3d⁵` (4s electrons
+  leave first), `;config O2-`, `;config Cu+`. Handles exceptions like Cr and Cu. There's also a
+  command that adds the configuration after a selected element.
+- **Periodic table** – the table icon in the ribbon or the "Open periodic table" command. Search by
+  name, symbol or number; click an element to see molar mass, electronegativity, common charges and
+  electron configuration, and insert any of them. Double-click inserts the symbol.
 
 **Rendering.** A ```` ```chem ```` code block shows plain-text lines formatted, and inline code
 like `` `ce: CuSO4*5H2O` `` renders as CuSO₄·5H₂O in reading view. Handy if you want the

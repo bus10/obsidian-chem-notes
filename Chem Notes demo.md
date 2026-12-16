@@ -16,6 +16,14 @@ Try these with chem mode on (⚗ in the status bar):
 
 CuSO4*5H2O and Ca3(PO4)2
 
+## Stoichiometry (cursor on the line, run "Stoichiometry helper")
+
+- Al + O2 -> Al2O3   (try 10.0 g Al and 10.0 g O2)
+
+## Electron configurations
+
+Type ;config Fe then ;config Fe3+ then ;config Cu
+
 ## Rendered blocks
 
 ```chem

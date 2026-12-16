@@ -1,3 +1,6 @@
+import { electronConfig } from "../src/config";
+import { stoichiometry, sigFigs, formatSig, stoichMarkdown } from "../src/stoich";
+import { ELEMENTS, ELEMENT_BY_SYMBOL } from "../src/elements";
 import { liveConvert, formatChem, unformatChem, balance, molarMass, parseSpecies } from "../src/chem";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -57,5 +60,46 @@ eq("live neg exp", type("1.0 x 10^-14"), "1.0 x 10⁻¹⁴");
 eq("live single charge", type("Na^+ + Cl^-"), "Na⁺ + Cl⁻");
 eq("live eq", type("N2 + 3H2 <=> 2NH3"), "N₂ + 3H₂ ⇌ 2NH₃");
 eq("live plain number", type("Question 3: 25.0 mL"), "Question 3: 25.0 mL");
+// Elements
+eq("118 elements", ELEMENTS.length, 118);
+eq("Fe position", [ELEMENT_BY_SYMBOL.Fe.period, ELEMENT_BY_SYMBOL.Fe.group], [4, 8]);
+eq("Hf position", [ELEMENT_BY_SYMBOL.Hf.row, ELEMENT_BY_SYMBOL.Hf.col], [6, 4]);
+eq("Og position", [ELEMENT_BY_SYMBOL.Og.row, ELEMENT_BY_SYMBOL.Og.col], [7, 18]);
+eq("Ce row", [ELEMENT_BY_SYMBOL.Ce.row, ELEMENT_BY_SYMBOL.Ce.col], [9, 4]);
+eq("Lr row", [ELEMENT_BY_SYMBOL.Lr.row, ELEMENT_BY_SYMBOL.Lr.col], [10, 17]);
+eq("Al group", ELEMENT_BY_SYMBOL.Al.group, 13);
+eq("categories", ["Na","Ca","Fe","Al","Si","O","Cl","Ar","Nd","U"].map((s) => ELEMENT_BY_SYMBOL[s].category),
+  ["alkali-metal","alkaline-earth","transition-metal","post-transition","metalloid","nonmetal","halogen","noble-gas","lanthanide","actinide"]);
+const cells = new Set(ELEMENTS.map((e) => `${e.row},${e.col}`));
+eq("no overlapping cells", cells.size, 118);
+// Electron configurations
+eq("config Fe", electronConfig("Fe").full, "1s²2s²2p⁶3s²3p⁶4s²3d⁶");
+eq("config Fe short", electronConfig("Fe").short, "[Ar]4s²3d⁶");
+eq("config Fe3+", electronConfig("Fe3+").short, "[Ar]3d⁵");
+eq("config Fe^2+ unicode", electronConfig("Fe²⁺").short, "[Ar]3d⁶");
+eq("config Cr", electronConfig("Cr").short, "[Ar]4s¹3d⁵");
+eq("config Cu", electronConfig("Cu").short, "[Ar]4s¹3d¹⁰");
+eq("config Cu+", electronConfig("Cu+").short, "[Ar]3d¹⁰");
+eq("config O2-", electronConfig("O2-").full, "1s²2s²2p⁶");
+eq("config Na+", electronConfig("Na+").short, "[Ne]");
+eq("config Cl-", electronConfig("Cl-").short, "[Ne]3s²3p⁶");
+eq("config H", electronConfig("H").short, "1s¹");
+eq("config Pb", electronConfig("Pb").short, "[Xe]6s²4f¹⁴5d¹⁰6p²");
+eq("config Zn2+", electronConfig("Zn2+").short, "[Ar]3d¹⁰");
+eq("config Sn2+", electronConfig("Sn2+").short, "[Kr]5s²4d¹⁰");
+eq("config by Z", electronConfig("26").label, "Fe");
+// Sig figs
+eq("sigfigs", ["25.0","0.00250","1500","1500.","2","1.20e3","6.02 x 10^23"].map(sigFigs), [3,3,2,4,1,3,3]);
+eq("formatSig", [formatSig(36.0306,3), formatSig(0.0012345,3), formatSig(602200,3), formatSig(4,2)], ["36.0","0.00123","6.02 × 10⁵","4.0"]);
+// Stoichiometry
+const st = stoichiometry("H2 + O2 -> H2O", { 0: { value: "4.00", unit: "g" }, 1: { value: "16.0", unit: "g" } });
+eq("stoich limiting", st.limiting, "O₂");
+eq("stoich yield", formatSig(st.rows[2].changeG!, st.sigFigs), "18.0");
+eq("stoich leftover H2", formatSig(st.rows[0].leftoverG!, st.sigFigs), "1.98");
+const st2 = stoichiometry("C3H8 + O2 -> CO2 + H2O", { 0: { value: "44.1", unit: "g" } });
+eq("stoich single given", [st2.limiting, formatSig(st2.rows[2].changeG!, 3)], [null, "132"]);
+const st3 = stoichiometry("N2 + H2 -> NH3", { 2: { value: "2.00", unit: "mol" } });
+eq("stoich backwards from product", formatSig(st3.rows[1].changeMol, 3), "3.00");
+eq("stoich markdown", stoichMarkdown(st).includes("Limiting reactant: **O₂**"), true);
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 (globalThis as any).process.exit(fail ? 1 : 0);
