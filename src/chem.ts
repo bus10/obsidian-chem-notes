@@ -236,12 +236,13 @@ export function parseSpecies(text: string): Species {
 	if (s === "e") return { raw, formula: "e", state, charge: charge || -1, atoms: {} };
 
 	const atoms: Record<string, number> = {};
-	const parts = s.split(/[*·.]/);
+	// "*", "·" or "." separate hydrate parts; "CaSO4*0.5H2O" keeps its decimal coefficient.
+	const parts = s.split(/[*·]/).flatMap((piece, i) => (i > 0 && /^\d+\.\d+/.test(piece) ? [piece] : piece.split(".")));
 	for (let p of parts) {
 		let mult = 1;
-		const lead = /^(\d+)/.exec(p);
+		const lead = /^(\d+(?:\.\d+)?)/.exec(p);
 		if (lead && parts.length > 1) {
-			mult = parseInt(lead[1], 10);
+			mult = parseFloat(lead[1]);
 			p = p.slice(lead[1].length);
 		}
 		const sub = parseGroup(p);

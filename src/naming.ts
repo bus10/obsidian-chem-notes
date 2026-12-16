@@ -422,7 +422,7 @@ export function nameToFormula(input: string): NameResult {
 	const hyd = /^(.+) (mono|di|tri|tetra|penta|hexa|hepta|octa|nona|deca|hemi|sesqui)?hydrate$/.exec(n);
 	if (hyd) {
 		const base = nameToFormula(hyd[1]);
-		const k = hyd[2] === "hemi" ? "1/2" : hyd[2] === "sesqui" ? "3/2" : String(hyd[2] ? PREFIXES.indexOf(hyd[2]) : 1);
+		const k = hyd[2] === "hemi" ? "0.5" : hyd[2] === "sesqui" ? "1.5" : String(hyd[2] ? PREFIXES.indexOf(hyd[2]) : 1);
 		const water = k === "1" ? "H₂O" : `${k}H₂O`;
 		return { result: `${base.result}·${water}`, kind: "formula", alternatives: [] };
 	}
@@ -431,12 +431,9 @@ export function nameToFormula(input: string): NameResult {
 	const sym = ELEMENT_BY_NAME[n];
 	if (sym) {
 		if (ion) {
-			try {
-				const c = parseCation(n);
-				if (c) return { result: fmt(`${c.formula}^${c.charge === 1 ? "" : c.charge}+`), kind: "formula", alternatives: [] };
-			} catch {
-				/* fall through */
-			}
+			// "iron ion" throws asking for a Roman numeral rather than quietly giving Fe
+			const c = parseCation(n);
+			if (c) return { result: fmt(`${c.formula}^${c.charge === 1 ? "" : c.charge}+`), kind: "formula", alternatives: [] };
 		}
 		const f = DIATOMIC.has(sym) ? sym + "2" : sym;
 		return { result: fmt(f), kind: "formula", alternatives: [], note: DIATOMIC.has(sym) ? `${n} exists as ${fmt(f)} molecules` : undefined };

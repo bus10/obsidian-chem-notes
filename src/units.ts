@@ -456,14 +456,12 @@ function convert(text: string): CalcResult {
 		const toK = (v: number, u: string) => (u === "°C" ? v + 273.15 : u === "°F" ? (v - 32) * (5 / 9) + 273.15 : v);
 		const fromK = (v: number, u: string) => (u === "°C" ? v - 273.15 : u === "°F" ? (v - 273.15) * (9 / 5) + 32 : v);
 		result = fromK(toK(x, from!.temp), to.temp);
+		// The offset is exact: keep the decimal places of the reading (273.15 limits it to hundredths).
 		const cOrK = (u: string) => u === "°C" || u === "K";
-		if (cOrK(from!.temp) && cOrK(to.temp)) {
-			// Adding 273.15 keeps the decimal places of the reading.
-			const lsd = Math.max(value.lsd, -2);
-			answer = roundPlace(result, lsd);
-			sf = Math.max(1, mag(result) - lsd + 1);
-			note = "Adding or subtracting 273.15 keeps the decimal places of the measurement.";
-		} else answer = roundSig(result, sf);
+		const lsd = cOrK(from!.temp) && cOrK(to.temp) ? Math.max(value.lsd, -2) : value.lsd;
+		answer = roundPlace(result, lsd);
+		sf = Math.max(1, mag(result) - lsd + 1);
+		note = "Temperature scales are offset from each other, so the answer keeps the decimal places of the measurement, not its sig figs.";
 	} else {
 		let si = x * from!.f;
 		const diff = from!.d.map((v, i) => v - to.d[i]) as Dims;
@@ -487,7 +485,7 @@ function convert(text: string): CalcResult {
 		answer: `${answer} ${toUnitText}`,
 		line: `${fromDisplay} = ${answer} ${toUnitText}`,
 		sigFigs: sf,
-		explanation: [note, `Conversion factors are exact, so the answer keeps the ${plural(value.sf, "sig fig")} of ${numMatch[0]}.`]
+		explanation: [note || `Conversion factors are exact, so the answer keeps the ${plural(value.sf, "sig fig")} of ${numMatch[0]}.`]
 			.filter(Boolean)
 			.join(" "),
 	};
