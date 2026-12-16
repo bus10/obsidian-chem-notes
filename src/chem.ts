@@ -344,6 +344,8 @@ const ARROW_RE = /\s*(<=>|<->|-->|->|⇌|↔|→|⟶|=)\s*/;
 export interface BalanceResult {
 	text: string;
 	coefficients: number[];
+	species: Species[];
+	reactantCount: number;
 }
 
 /** Balance an equation like "Fe + O2 -> Fe2O3" or "MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O". */
@@ -417,7 +419,12 @@ export function balance(equation: string): BalanceResult {
 	const arrow = ["<=>", "⇌", "<->", "↔"].includes(arrowRaw) ? "⇌" : "→";
 	const lhs = species.slice(0, L.length).map((s, i) => fmt(s, coeffs[i]));
 	const rhs = species.slice(L.length).map((s, i) => fmt(s, coeffs[L.length + i]));
-	return { text: `${lhs.join(" + ")} ${arrow} ${rhs.join(" + ")}`, coefficients: coeffs };
+	return {
+		text: `${lhs.join(" + ")} ${arrow} ${rhs.join(" + ")}`,
+		coefficients: coeffs,
+		species,
+		reactantCount: L.length,
+	};
 }
 
 // ---------------------------------------------------------------------------
@@ -460,6 +467,7 @@ export const SNIPPETS: Snippet[] = [
 	{ key: "c", insert: "2.998 × 10⁸ m/s", desc: "speed of light" },
 	{ key: "h", insert: "6.626 × 10⁻³⁴ J·s", desc: "Planck's constant" },
 	{ key: "Kw", insert: "Kw = 1.0 × 10⁻¹⁴", desc: "water ion product" },
+	{ key: "config", insert: ";config ", desc: "electron configuration (;config Fe, ;config Fe3+)" },
 	{ key: "lambda", insert: "λ", desc: "wavelength" },
 	{ key: "nu", insert: "ν", desc: "frequency" },
 	{ key: "mu", insert: "µ", desc: "micro" },
