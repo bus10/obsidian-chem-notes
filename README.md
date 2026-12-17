@@ -136,7 +136,8 @@ windows), and then it copies just that result.
 npm install
 npm run build      # builds main.js
 npm test           # formatter, live typing, balancer, naming, sig-fig and unit tests
-npm run lint       # Obsidian's ESLint rules (the same ones the community directory scans for)
+npm run lint       # Obsidian's ESLint and CSS rules (what the community directory checks); warnings fail
+npm run check-versions  # manifest.json, package.json, package-lock.json and versions.json agree
 ```
 
 ### Releasing
