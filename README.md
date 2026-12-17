@@ -126,6 +126,10 @@ Works on desktop and mobile (copy the same folder into the vault on your phone, 
 Chem Notes works entirely offline. It makes no network requests, collects no telemetry, needs no
 account, and only touches the note you're editing. All element data is bundled with the plugin.
 
+Clipboard: the plugin never reads your clipboard. It only writes to it when you select a copy
+button ("Copy value" in the molar mass window, or the copy icon in the formula ⇄ name and units
+windows), and then it copies just that result.
+
 ## Develop
 
 ```
