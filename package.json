@@ -6,10 +6,12 @@
   "scripts": {
     "build": "tsc -p . && node esbuild.config.mjs production",
     "dev": "node esbuild.config.mjs",
-    "test": "esbuild test/test.ts --bundle --platform=node --outfile=/tmp/chemtest.js --log-level=warning && node /tmp/chemtest.js",
+    "test": "npm run test:unit && npm run test:props",
     "lint": "eslint . --max-warnings 0 && stylelint styles.css --max-warnings 0",
     "version": "node version-bump.mjs && git add manifest.json versions.json",
-    "check-versions": "node scripts/check-versions.mjs"
+    "check-versions": "node scripts/check-versions.mjs",
+    "test:unit": "esbuild test/test.ts --bundle --platform=node --outfile=/tmp/chemtest.js --log-level=warning && node /tmp/chemtest.js",
+    "test:props": "esbuild test/properties.ts --bundle --platform=node --outfile=/tmp/chemprops.js --log-level=warning && node /tmp/chemprops.js"
   },
   "author": "bus10",
   "license": "MIT",
@@ -21,6 +23,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-plugin-obsidianmd": "^0.6.0",
+    "fast-check": "^5.0.1",
     "obsidian": "^1.16.0",
     "stylelint": "^17.16.0",
     "stylelint-config-obsidianmd": "^0.1.0",
