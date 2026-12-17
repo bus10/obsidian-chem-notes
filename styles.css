@@ -53,6 +53,7 @@
 .chem-pt-cell:hover, .chem-pt-cell:focus-visible { border-color: var(--text-normal); outline: none; }
 .chem-pt-cell.is-selected { border-color: var(--interactive-accent); box-shadow: 0 0 0 2px var(--interactive-accent); }
 .chem-pt-cell.is-dimmed { opacity: 0.2; }
+.chem-pt-element { grid-row: var(--chem-pt-row); grid-column: var(--chem-pt-col); }
 .chem-pt-la { grid-row: 6; grid-column: 3; }
 .chem-pt-ac { grid-row: 7; grid-column: 3; }
 .chem-pt-gap { grid-row: 8; grid-column: 1 / span 18; }
@@ -89,5 +90,5 @@
 .chem-onebox-examples a:hover { text-decoration: underline; }
 
 /* Clickable noble-gas core in configs, e.g. [Ar]3d⁵ */
-.chem-noble-link { cursor: pointer; color: var(--link-color); text-decoration: underline dotted; }
+.chem-noble-link { cursor: pointer; color: var(--link-color); border-bottom: 1px dotted currentColor; }
 .chem-noble-link:hover { color: var(--link-color-hover); }
