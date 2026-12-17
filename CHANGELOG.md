@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- Chem Notes settings now show up in Obsidian's settings search (Obsidian 1.13 and later). Older versions show the same settings page as before.
+
 ## 0.4.1
 
 - Periodic table cells are positioned with CSS custom properties instead of inline styles (community directory review fix).
