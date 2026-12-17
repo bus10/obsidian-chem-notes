@@ -32,6 +32,11 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
 
 **Commands** (Ctrl/Cmd+P, search "Chem Notes"; assign hotkeys in Settings → Hotkeys):
 
+Charges can be written with `^` (`Fe^2+`, always unambiguous) or bare (`Fe2+`, `SO42-`, `NH4+`).
+Bare charges are read the way they're usually meant: `Fe2+` is Fe²⁺ and `SO42-` is SO₄²⁻, while
+`NH4+`, `NO3-` and `O2+` keep their subscripts. Where both readings are real, as with `O2-` (oxide or
+superoxide), the single-atom ion is used and a note says how to write the other.
+
 - **Balance equation**: put the cursor on a line like `Fe + O2 -> Fe2O3` and run it:
   `4Fe + 3O₂ → 2Fe₂O₃`. Handles states `(aq)`, ions and redox
   (`MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O`), half-reactions with `e-`, hydrates.
@@ -64,7 +69,8 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
   with nothing selected and type). `Fe2(SO4)3` gives iron(III) sulfate and `iron(III) sulfate` gives
   Fe₂(SO₄)₃. It knows ionic compounds with Roman numerals and polyatomic ions, acids
   (H₂SO₄ sulfuric acid, HCl(aq) hydrochloric acid), binary molecular compounds with prefixes
-  (N₂O₄ dinitrogen tetroxide), hydrates (CuSO₄·5H₂O copper(II) sulfate pentahydrate), single ions
+  (N₂O₄ dinitrogen tetroxide), hydrates (CuSO₄·5H₂O copper(II) sulfate pentahydrate), mixed
+  oxidation states (Fe₃O₄ iron(II,III) oxide), peroxides and superoxides (KO₂), single ions
   (SO₄²⁻ sulfate ion), elements and common names like ammonia and methane. Older names such as
   ferric sulfate are shown too and accepted as input. "Insert" replaces the selection; "Insert both"
   keeps it and adds the other form in brackets.
@@ -91,7 +97,27 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
 
 ![Periodic table pop-up with iron selected](docs/screenshots/periodic-table.png)
 
-**Rendering.** A ```` ```chem ```` code block shows plain-text lines formatted, and inline code
+**Calculation blocks.** Write a reaction and what you have in a ```` ```chem ```` block:
+
+````
+```chem
+2H2 + O2 -> 2H2O
+H2 = 4.00 g
+O2 = 16.0 g
+actual H2O = 15.2 g
+```
+````
+
+The block shows the balanced equation, molar masses, moles of each amount, the limiting reactant,
+what's left of the excess reactant, the theoretical yield and, with an `actual` line, the percent
+yield. "Show steps" opens the worked solution: each formula, the numbers substituted in, and the
+intermediate results, which aren't rounded until the final answer. A note explains the sig figs.
+The copy button copies everything as Markdown. Amounts can be in g, mg, kg, mol or mmol, the
+equation doesn't need to be balanced, and a single product amount works backwards to the
+reactants. Mistakes show up under the line that caused them. The note itself stays plain text, and
+the block recalculates whenever you edit it. You can turn this off in settings.
+
+**Rendering.** A ```` ```chem ```` block without amounts shows its lines formatted, and inline code
 like `` `ce: CuSO4*5H2O` `` renders as CuSO₄·5H₂O in Live Preview and reading view. Handy if you want the
 source to stay searchable as "H2O".
 
@@ -104,6 +130,7 @@ source to stay searchable as "H2O".
 - Atomic masses: Standard (IUPAC) or Textbook (2 decimals)
 - Molar mass decimal places
 - Noble-gas shorthand for electron configurations
+- Calculation blocks on/off
 
 ## Install
 
@@ -127,8 +154,8 @@ Chem Notes works entirely offline. It makes no network requests, collects no tel
 account, and only touches the note you're editing. All element data is bundled with the plugin.
 
 Clipboard: the plugin never reads your clipboard. It only writes to it when you select a copy
-button ("Copy value" in the molar mass window, or the copy icon in the formula ⇄ name and units
-windows), and then it copies just that result.
+button ("Copy value" in the molar mass window, the copy icon in the formula ⇄ name and units
+windows, or the copy icon on a calculation block), and then it copies just that result.
 
 ## Develop
 

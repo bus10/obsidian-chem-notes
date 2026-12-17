@@ -2,9 +2,10 @@
 // for every input, and fast-check searches for a counterexample and shrinks it.
 // Run with `npm test`. Set FC_SEED to replay a failure, FC_RUNS to search longer.
 import * as fc from "fast-check";
-import { balance, formatChem, ChemError, Species } from "../src/chem";
+import { balance, formatChem, liveConvert, parseSpecies, ChemError, Species } from "../src/chem";
 import { formatSig, parseNumber, sigFigs, stoichiometry, Amount } from "../src/stoich";
 import { calculate } from "../src/units";
+import { splitLines, stoichBlock } from "../src/calcblock";
 
 const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
 const seed = env.FC_SEED ? Number(env.FC_SEED) : undefined;
@@ -250,6 +251,59 @@ prop(
 		const got = balance(eqn).coefficients;
 		const want = reverse ? [...expected.slice(1), expected[0]] : expected;
 		check(JSON.stringify(got) === JSON.stringify(want), `${eqn}: got [${got.join(", ")}], want [${want.join(", ")}]`);
+	}),
+);
+
+// ---------------------------------------------------------------------------
+// One reading of a formula everywhere: parsing, formatting and live typing agree
+// ---------------------------------------------------------------------------
+
+const typeLive = (keys: string) => {
+	let doc = "";
+	const o = { liveSubscripts: true, liveSuperscripts: true, liveArrows: true };
+	for (const k of keys) {
+		const r = liveConvert(doc.slice(-24), k, o);
+		doc = r ? doc.slice(0, doc.length - r.back) + r.insert : doc + k;
+	}
+	return doc;
+};
+const reading = (f: string) => {
+	const x = parseSpecies(f);
+	return JSON.stringify([Object.entries(x.atoms).sort(), x.charge]);
+};
+// Species written with bare charges ("Fe2+", "SO42-", "NH4+") as well as the pool.
+const bareArb = fc.oneof(
+	fc.constantFrom(...POOL),
+	fc.record({ el: fc.constantFrom("Fe", "Cu", "Al", "Mg", "Na", "Cl", "O", "N", "S", "H", "I", "Hg", "Ce", "Mn"), n: fc.integer({ min: 1, max: 4 }), sign: fc.constantFrom("+", "-") })
+		.map(({ el, n, sign }) => `${el}${n > 1 ? n : ""}${sign}`),
+	fc.record({ ion: fc.constantFrom("SO4", "PO4", "Cr2O7", "CO3", "NH4", "NO3", "MnO4", "Hg2", "O2"), n: fc.integer({ min: 1, max: 3 }), sign: fc.constantFrom("+", "-") })
+		.map(({ ion, n, sign }) => `${ion}${n > 1 ? n : ""}${sign}`),
+);
+
+prop(
+	"formulas: the formatted text and the live-typed text parse to the same species as the plain text",
+	fc.property(bareArb, (f) => {
+		let want: string;
+		try {
+			want = reading(f);
+		} catch (e) {
+			if (e instanceof ChemError) return;
+			throw e;
+		}
+		check(reading(formatChem(f)) === want, `${f} -> ${formatChem(f)} reads differently`);
+		const typed = typeLive(f);
+		check(reading(typed) === want, `${f} typed live -> ${typed} reads differently`);
+	}),
+	500,
+);
+
+prop(
+	"formulas: typing a whole equation live and formatting it give equations that balance the same way",
+	fc.property(reactionArb, ({ L, R }) => {
+		const eqn = `${L.join(" + ")} -> ${R.join(" + ")}`;
+		const want = balance(eqn).coefficients;
+		check(JSON.stringify(balance(typeLive(eqn)).coefficients) === JSON.stringify(want), `live: ${typeLive(eqn)}`);
+		check(JSON.stringify(balance(formatChem(eqn)).coefficients) === JSON.stringify(want), `formatted: ${formatChem(eqn)}`);
 	}),
 );
 
@@ -535,6 +589,32 @@ prop(
 		check(fwd.limiting === null, `${eqn}: ${fwd.limiting} limiting after working back`);
 	}),
 	500,
+);
+
+// ---------------------------------------------------------------------------
+// Calculation blocks
+// ---------------------------------------------------------------------------
+
+const UNIT_SCALE: [string, number, "g" | "mol"][] = [["g", 1, "g"], ["mg", 1e3, "g"], ["kg", 1e-3, "g"], ["mol", 1, "mol"], ["mmol", 1e3, "mol"]];
+prop(
+	"blocks: a block gives the same answer as the stoichiometry helper, whatever units the amounts are in",
+	fc.property(stoichCase, fc.array(fc.constantFrom(...UNIT_SCALE), { minLength: 4, maxLength: 4 }), ({ eqn, amounts, unit }, units) => {
+		const b = balance(eqn);
+		const given: Record<number, Amount> = {};
+		const lines = [eqn];
+		amounts.forEach((value, i) => {
+			given[i] = { value, unit };
+			const [name, scale, kindOf] = units[i];
+			// Express the same amount in another unit of the same kind.
+			const [u, k] = kindOf === unit ? [name, scale] : [unit, 1];
+			lines.push(`${b.species[i].raw} = ${(Number(value) * k).toPrecision(15)} ${u}`);
+		});
+		const want = stoichiometry(eqn, given);
+		const { result, issues } = stoichBlock.run(splitLines(lines.join("\n")));
+		check(result !== null, `${lines.join(" | ")}: ${issues.map((x) => x.message).join("; ")}`);
+		check(result!.limiting === want.limiting, `${lines.join(" | ")}: limiting ${result!.limiting} vs ${want.limiting}`);
+		result!.rows.forEach((row, i) => check(close(row.changeMol, want.rows[i].changeMol, 1e-9), `${row.label}: ${row.changeMol} vs ${want.rows[i].changeMol}`));
+	}),
 );
 
 async function main(): Promise<number> {

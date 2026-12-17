@@ -68,7 +68,7 @@ Sc Scandium 1.36 +3
 Ti Titanium 1.54 +4,+3
 V Vanadium 1.63 +5,+3
 Cr Chromium 1.66 +3,+6,+2
-Mn Manganese 1.55 +2,+4,+7
+Mn Manganese 1.55 +2,+3,+4,+7
 Fe Iron 1.83 +2,+3
 Co Cobalt 1.88 +2,+3
 Ni Nickel 1.91 +2

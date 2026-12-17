@@ -1,9 +1,11 @@
 import { electronConfig } from "../src/config";
-import { formulaToName, nameToFormula, convertName } from "../src/naming";
+import { detectBlockType, splitLines, stoichBlock, stoichBlockMarkdown } from "../src/calcblock";
+import { explanationMarkdown, guard } from "../src/steps";
+import { formulaToName, nameToFormula, convertName, UnsupportedNameError } from "../src/naming";
 import { calculate, roundSig } from "../src/units";
 import { stoichiometry, sigFigs, formatSig, stoichMarkdown } from "../src/stoich";
 import { ELEMENTS, ELEMENT_BY_SYMBOL, setMassPrecision } from "../src/elements";
-import { liveConvert, formatChem, inlineChemBody, unformatChem, balance, molarMass, parseSpecies } from "../src/chem";
+import { liveConvert, formatChem, inlineChemBody, unformatChem, balance, molarMass, parseSpecies, readBareCharge } from "../src/chem";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
 	const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -59,7 +61,7 @@ const type = (keys: string) => {
 	let doc = "";
 	const o = { liveSubscripts: true, liveSuperscripts: true, liveArrows: true };
 	for (const k of keys) {
-		const r = liveConvert(doc.slice(-2), k, o);
+		const r = liveConvert(doc.slice(-24), k, o);
 		doc = r ? doc.slice(0, doc.length - r.back) + r.insert : doc + k;
 	}
 	return doc;
@@ -282,6 +284,149 @@ let mixedRejected = false;
 try { stoichiometry("H2 + O2 -> H2O", { 0: { value: "1", unit: "mol" }, 2: { value: "2", unit: "mol" } }); }
 catch { mixedRejected = true; }
 eq("reject conflicting amounts", mixedRejected, true);
+
+
+// ---------------------------------------------------------------------------
+// 0.4.4 review fixes (regression tests)
+// ---------------------------------------------------------------------------
+setMassPrecision("standard");
+const sp = (f: string) => { try { const x = parseSpecies(f); return [x.atoms, x.charge]; } catch (e) { return "ERR: " + (e as Error).message; } };
+const errs = (f: () => unknown) => { try { f(); return false; } catch { return true; } };
+// Bare charges: digits before the sign are the charge when that's the plausible reading
+eq("Fe2+ is iron(II)", sp("Fe2+"), [{ Fe: 1 }, 2]);
+eq("Fe2+ molar mass", molarMass("Fe2+").total, 55.845);
+eq("Fe^2+ unchanged", sp("Fe^2+"), [{ Fe: 1 }, 2]);
+eq("Fe^+2 sign first", sp("Fe^+2"), [{ Fe: 1 }, 2]);
+eq("Cu2+", sp("Cu2+"), [{ Cu: 1 }, 2]);
+eq("Al3+", sp("Al3+"), [{ Al: 1 }, 3]);
+eq("Hg2+ is mercury(II)", sp("Hg2+"), [{ Hg: 1 }, 2]);
+eq("Hg22+ is Hg2 2+", sp("Hg22+"), [{ Hg: 2 }, 2]);
+eq("SO42- is sulfate", sp("SO42-"), [{ S: 1, O: 4 }, -2]);
+eq("PO43-", sp("PO43-"), [{ P: 1, O: 4 }, -3]);
+eq("Cr2O72-", sp("Cr2O72-"), [{ Cr: 2, O: 7 }, -2]);
+eq("CO3 2- with a space", sp("CO3 2-"), [{ C: 1, O: 3 }, -2]);
+eq("O22- is peroxide", sp("O22-"), [{ O: 2 }, -2]);
+eq("NH4+ stays ammonium", sp("NH4+"), [{ N: 1, H: 4 }, 1]);
+eq("NO3- stays nitrate", sp("NO3-"), [{ N: 1, O: 3 }, -1]);
+eq("MnO4- stays", sp("MnO4-"), [{ Mn: 1, O: 4 }, -1]);
+eq("O2+ stays dioxygenyl", sp("O2+"), [{ O: 2 }, 1]);
+eq("H2+ stays molecular", sp("H2+"), [{ H: 2 }, 1]);
+eq("I3- stays triiodide", sp("I3-"), [{ I: 3 }, -1]);
+eq("C12H22O11+ keeps O11", sp("C12H22O11+"), [{ C: 12, H: 22, O: 11 }, 1]);
+eq("C60- keeps C60", sp("C60-"), [{ C: 60 }, -1]);
+eq("O2- read as oxide, with a note", [sp("O2-"), Boolean(parseSpecies("O2-").note)], [[{ O: 1 }, -2], true]);
+eq("O2^- is superoxide", sp("O2^-"), [{ O: 2 }, -1]);
+eq("N3- note mentions azide spelling", parseSpecies("N3-").note?.includes("N3^-"), true);
+eq("Fe2+ has no note", parseSpecies("Fe2+").note, undefined);
+eq("readBareCharge none", readBareCharge("H2O"), null);
+eq("format Fe2+", formatChem("Fe2+ + Ce4+ -> Fe3+ + Ce3+"), "Fe²⁺ + Ce⁴⁺ → Fe³⁺ + Ce³⁺");
+eq("format SO42-", formatChem("SO42- and NH4+ and O2+"), "SO₄²⁻ and NH₄⁺ and O₂⁺");
+eq("format 2H2+O2 untouched plus", formatChem("2H2+O2"), "2H₂+O₂");
+eq("balance bare redox", balance("Fe2+ + Ce4+ -> Fe3+ + Ce3+").text, "Fe²⁺ + Ce⁴⁺ → Fe³⁺ + Ce³⁺");
+eq("balance bare permanganate", balance("MnO4- + Fe2+ + H+ -> Mn2+ + Fe3+ + H2O").text, "MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O");
+eq("balance notes", balance("Na+ + O2- -> Na2O").notes.length, 1);
+eq("live Fe2+", type("Fe2+ + Cu"), "Fe²⁺ + Cu");
+eq("live SO42-", type("SO42-"), "SO₄²⁻");
+eq("live NH4+ unchanged", type("NH4+"), "NH₄+");
+eq("live 2H2+O2 unchanged", type("2H2+O2->2H2O"), "2H₂+O₂→2H₂O");
+eq("live Na2O+H2O unchanged", type("Na2O+H2O"), "Na₂O+H₂O");
+// Naming
+eq("name Fe3O4", fn("Fe3O4"), "iron(II,III) oxide");
+eq("name Pb3O4", fn("Pb3O4"), "lead(II,IV) oxide");
+eq("name Mn3O4", fn("Mn3O4"), "manganese(II,III) oxide");
+eq("name Co3O4", fn("Co3O4"), "cobalt(II,III) oxide");
+eq("name KO2", fn("KO2"), "potassium superoxide");
+eq("name CsO2", fn("CsO2"), "cesium superoxide");
+eq("name Na2O2 still peroxide", fn("Na2O2"), "sodium peroxide");
+eq("name K2O still oxide", fn("K2O"), "potassium oxide");
+eq("name BaO2 still peroxide", fn("BaO2"), "barium peroxide");
+eq("name Fe2+ ion", fn("Fe2+"), "iron(II) ion");
+eq("name SO42- ion", fn("SO42-"), "sulfate ion");
+eq("formula iron(II,III) oxide", nf("iron(II,III) oxide"), "Fe₃O₄");
+eq("formula lead(II,IV) oxide", nf("lead(II,IV) oxide"), "Pb₃O₄");
+eq("formula potassium superoxide", nf("potassium superoxide"), "KO₂");
+eq("name invalid formula", fn("H2()O").startsWith("ERR: That isn't a valid formula"), true);
+eq("name unknown element is invalid", fn("Xx2O").startsWith("ERR: That isn't a valid formula"), true);
+let unsupported: unknown = null; try { formulaToName("C6H5COOH"); } catch (e) { unsupported = e; }
+eq("organic is unsupported, not invalid", unsupported instanceof UnsupportedNameError, true);
+let invalidCharge: unknown = null; try { formulaToName("NaCl2"); } catch (e) { invalidCharge = e; }
+eq("NaCl2 is a charge error, not unsupported", invalidCharge instanceof UnsupportedNameError, false);
+// Validation
+eq("H2()O rejected", errs(() => parseSpecies("H2()O")), true);
+eq("() rejected", errs(() => parseSpecies("()")), true);
+eq("H0 rejected", errs(() => parseSpecies("H0")), true);
+eq("deep nesting rejected", errs(() => parseSpecies("(".repeat(20) + "H" + ")".repeat(20))), true);
+eq("normal nesting ok", sp("[Co(NH3)4(H2O)2]Cl3"), [{ Co: 1, N: 4, H: 16, O: 2, Cl: 3 }, 0]);
+eq("overflowing counts rejected", errs(() => parseSpecies("(H999999)999999")), true);
+eq("huge count rejected", errs(() => parseSpecies("H99999999999999999999")), true);
+eq("Fe+2 rejected with advice", sp("Fe+2"), "ERR: Write the charge with ^ and the number first, like Fe^2+");
+eq("Fe^2 rejected", errs(() => parseSpecies("Fe^2")), true);
+eq("Fe^0+ rejected", errs(() => parseSpecies("Fe^0+")), true);
+eq("Fe^99+ rejected", errs(() => parseSpecies("Fe^99+")), true);
+eq("double charge rejected", errs(() => parseSpecies("Na+-")), true);
+eq("leading decimal rejected", errs(() => parseSpecies("2.5H2O")), true);
+eq("e^2- rejected", errs(() => parseSpecies("e^2-")), true);
+eq("e- still an electron", sp("e-"), [{}, -1]);
+eq("empty hydrate part rejected", errs(() => parseSpecies("CuSO4*")), true);
+eq("zero hydrate rejected", errs(() => parseSpecies("CuSO4*0H2O")), true);
+eq("lowercase symbol rejected", errs(() => parseSpecies("h2o")), true);
+eq("balance rejects decimal coefficient", errs(() => balance("2.5H2 + O2 -> H2O")), true);
+
+
+// ---------------------------------------------------------------------------
+// Calculation blocks
+// ---------------------------------------------------------------------------
+setMassPrecision("standard");
+const block = (src: string) => stoichBlock.run(splitLines(src));
+const kind = (src: string) => detectBlockType(src)?.id ?? "plain";
+eq("plain reaction block stays plain", kind("2H2 + O2 -> 2H2O"), "plain");
+eq("plain formulas stay plain", kind("H2SO4\nFe^3+ + 3OH- -> Fe(OH)3"), "plain");
+eq("energy line alone stays plain", kind("2H2 + O2 -> 2H2O\nΔH = 571.6 kJ"), "plain");
+eq("amount without reaction stays plain", kind("H2 = 5 g"), "plain");
+eq("reaction + amount is a calculation", kind("2H2 + O2 -> 2H2O\nH2 = 5 g"), "stoichiometry");
+const b1 = block("2H2 + O2 -> 2H2O\nH2 = 4.00 g\nO2 = 16.0 g\nactual H2O = 15.2 g");
+eq("block limiting", b1.result?.limiting, "O₂");
+eq("block excess", b1.result?.excess, ["H₂"]);
+eq("block yield", formatSig(b1.result!.rows[2].changeG!, 3), "18.0");
+eq("block leftover", formatSig(b1.result!.rows[0].leftoverG!, 3), "1.98");
+eq("block percent yield", formatSig(b1.result!.percentYield!.percent, 3), "84.4");
+eq("block sig figs", b1.result?.sigFigs, 3);
+eq("block no issues", b1.issues, []);
+eq("block answers", b1.result?.explanation.answers, ["Limiting reactant: O₂", "Theoretical yield of H₂O: 18.0 g (1.00 mol)", "H₂ left over: 1.98 g", "Percent yield: 84.4%"]);
+eq("block coefficients as typed are fine", b1.result?.coefficientsAdded, false);
+const b2 = block("2H2 + 2O2 -> 2H2O\nH2 = 2.00 g\nO2 = 2.00 g");
+eq("unbalanced typed coefficients warn", b2.issues.some((x) => x.level === "warning" && x.message.includes("isn't balanced as written")), true);
+eq("no coefficients typed: no warning", block("H2 + O2 -> H2O\nH2 = 2.00 g").issues, []);
+const b3 = block("Al + O2 -> Al2O3\nAl = 500. mg\nO2 = 10.0 mmol");
+eq("block mg and mmol", [b3.result?.limiting, formatSig(b3.result!.rows[2].changeG!, 3)], ["O₂", "0.680"]);
+const b4 = block("N2 + H2 -> NH3\nNH3 = 2.00 mol");
+eq("block works back from a product", b4.result?.explanation.answers.slice(0, 2), ["N₂ needed: 28.0 g (1.00 mol)", "H₂ needed: 6.05 g (3.00 mol)"]);
+const b5 = block("Fe2+ + Ce4+ -> Fe3+ + Ce3+\nFe2+ = 0.100 mol\nCe4+ = 0.0500 mol");
+eq("block with bare-charge ions", [b5.result?.limiting, b5.result?.rows[0].molarMass], ["Ce⁴⁺", 55.845]);
+eq("block exact proportions", block("2H2 + O2 -> 2H2O\nH2 = 2.016 g\nO2 = 15.999 g").result?.limiting, null);
+eq("block species not in equation", block("H2 + O2 -> H2O\nCO2 = 4 g").issues[0], { line: 1, message: "CO₂ isn't in the equation", level: "error" });
+eq("block bad unit is ignored with a warning", block("H2 + O2 -> H2O\nH2 = 4 g\nT = 25 °C").issues.map((x) => x.level), ["warning"]);
+eq("block zero amount", block("H2 + O2 -> H2O\nH2 = 0 g").result, null);
+eq("block actual yield on a reactant", block("H2 + O2 -> H2O\nH2 = 4 g\nactual H2 = 1 g").issues[0].message, "An actual yield is for a product");
+eq("block duplicate amount", block("H2 + O2 -> H2O\nH2 = 4 g\nH2 = 5 g").issues[0].message, "H₂ has more than one amount");
+eq("block unbalanceable", block("H2O -> NaCl\nH2O = 4 g").result, null);
+eq("block over 100% warns", block("H2 + O2 -> H2O\nH2 = 1.00 g\nO2 = 10.0 g\nactual H2O = 9.5 g").issues.some((x) => x.message.startsWith("The actual yield is more")), true);
+eq("block unicode input", block("2H₂ + O₂ → 2H₂O\nH₂ = 4.00 g").result?.rows[2].changeMol.toFixed(4), "1.9841");
+eq("block sci notation amount", block("H2 + O2 -> H2O\nH2 = 1.5 × 10^-2 mol").result?.rows[2].changeMol, 0.015);
+eq("block markdown has table and steps", ((m: string) => m.includes("| H₂ (limiting) |") || m.includes("**1. Balance the equation**"))(stoichBlockMarkdown(b1.result!)), true);
+eq("explanation markdown", explanationMarkdown({ given: ["a"], steps: [{ title: "T", formula: "f", work: ["w"] }], answers: ["x"] }), "**Given**\n\n- a\n\n**1. T**\n\n- f\n- w\n\n**Answer**\n\n- x");
+eq("guard digits", [guard(2.4801587, 1), guard(0.0123456, 3), guard(1234567, 3)], ["2.48", "0.012346", "1.2346 × 10⁶"]);
+
+// Codex review on PR 23
+const pyMol = block("2H2 + O2 -> 2H2O\nH2 = 2.00 mol\nactual H2O = 0.500 mol").result!;
+eq("percent yield from moles", formatSig(pyMol.percentYield!.percent, 3), "25.0");
+eq("percent yield step shows grams", pyMol.explanation.steps[pyMol.explanation.steps.length - 1].work, ["actual = 0.500 mol = 9.0075 g", "9.0075 g ÷ 36.030 g × 100% = 25.000%"]);
+const states = block("H2O(l) -> H2O(g)\nH2O(l) = 18.0 g\nactual H2O(g) = 10.0 g");
+eq("same formula told apart by state", [states.issues, formatSig(states.result!.percentYield!.percent, 3)], [[], "55.6"]);
+eq("same formula without a state is ambiguous", block("H2O(l) -> H2O(g)\nH2O = 18.0 g").issues[0].message.includes("appears more than once"), true);
+const neg = block("H2 + O2 -> H2O\nH2 = -2.00 g\nO2 = 16.0 g");
+eq("negative amount stops the calculation", [neg.result, neg.issues.map((x) => [x.line, x.level])], [null, [[1, "error"]]]);
+eq("unrelated note line is only a warning", block("H2 + O2 -> H2O\nH2 = 2.00 g\nT = hot").issues.map((x) => x.level), ["warning"]);
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 (globalThis as unknown as { process: { exit(code: number): never } }).process.exit(fail ? 1 : 0);

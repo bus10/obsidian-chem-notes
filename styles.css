@@ -23,6 +23,7 @@
 
 .chem-muted { color: var(--text-muted); font-size: 0.9em; }
 .chem-error { color: var(--text-error); }
+.chem-note { color: var(--text-warning); font-size: 0.9em; }
 
 /* Stoichiometry */
 .chem-stoich-eq { font-size: 1.25em; font-weight: 600; text-align: center; }
@@ -92,3 +93,47 @@
 /* Clickable noble-gas core in configs, e.g. [Ar]3d⁵ */
 .chem-noble-link { cursor: pointer; color: var(--link-color); border-bottom: 1px dotted currentColor; }
 .chem-noble-link:hover { color: var(--link-color-hover); }
+
+/* Calculation blocks */
+.chem-calc {
+  padding: var(--size-4-3) var(--size-4-4);
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid var(--interactive-accent);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  font-family: var(--font-text);
+}
+.chem-calc-header { display: flex; align-items: center; gap: var(--size-4-2); }
+.chem-calc-eq { flex: 1; font-size: 1.15em; font-weight: var(--font-semibold); }
+.chem-calc-issue { margin: var(--size-4-1) 0; font-size: var(--font-ui-small); }
+.chem-calc-issue.mod-error { color: var(--text-error); }
+.chem-calc-issue.mod-warning { color: var(--text-warning); }
+.chem-calc-table-wrap { overflow-x: auto; margin: var(--size-4-2) 0; }
+.chem-calc-table { width: 100%; border-collapse: collapse; font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+.chem-calc .chem-calc-table th, .chem-calc .chem-calc-table td {
+  padding: var(--size-2-2) var(--size-4-2);
+  border-bottom: 1px solid var(--background-modifier-border);
+  text-align: right;
+  white-space: nowrap;
+}
+.chem-calc-table th:first-child { text-align: left; }
+.chem-calc-table thead th { color: var(--text-muted); font-weight: var(--font-medium); }
+.chem-calc-table tr.is-limiting th { color: var(--text-accent); }
+.chem-calc-tag {
+  margin-left: var(--size-4-2);
+  padding: 0 var(--size-4-1);
+  border-radius: var(--radius-s);
+  background: var(--background-modifier-hover);
+  color: var(--text-accent);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+}
+.chem-calc-summary { margin: var(--size-4-2) 0; padding-left: var(--size-4-5); }
+.chem-calc-steps > summary { cursor: pointer; color: var(--text-muted); font-size: var(--font-ui-small); }
+.chem-calc-steps ol { padding-left: var(--size-4-5); }
+.chem-calc-steps li { margin-bottom: var(--size-4-2); }
+.chem-calc-step-title { font-weight: var(--font-semibold); }
+.chem-calc-step-formula { color: var(--text-muted); font-style: italic; }
+.chem-calc-step-note { color: var(--text-muted); }
+/* Live Preview puts its own "edit block" button in the top-right corner. */
+.markdown-source-view.mod-cm6 .chem-calc-copy { margin-right: var(--size-4-6); }

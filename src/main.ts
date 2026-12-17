@@ -35,6 +35,7 @@ import {
 	toSup,
 	unformatChem,
 } from "./chem";
+import { renderChemBlock } from "./blockview";
 import { electronConfig } from "./config";
 import { ELEMENT_BY_SYMBOL, MassPrecision, setMassPrecision } from "./elements";
 import { ConfigSuggest, InsertActions, NameModal, PeriodicTableModal, SigFigModal, StoichModal } from "./ui";
@@ -49,6 +50,7 @@ interface ChemSettings {
 	massDecimals: number;
 	configShorthand: boolean;
 	massPrecision: MassPrecision;
+	calcBlocks: boolean;
 }
 
 const DEFAULTS: ChemSettings = {
@@ -60,6 +62,7 @@ const DEFAULTS: ChemSettings = {
 	massDecimals: 2,
 	configShorthand: true,
 	massPrecision: "standard",
+	calcBlocks: true,
 };
 
 /**
@@ -268,12 +271,7 @@ export default class ChemNotesPlugin extends Plugin {
 		// Obsidian matches the fence language case-sensitively, so ```Chem would
 		// otherwise fall through to a plain grey code box.
 		for (const lang of CHEM_FENCE_LANGS) {
-			this.registerMarkdownCodeBlockProcessor(lang, (source, el) => {
-				const box = el.createDiv({ cls: "chem-block" });
-				for (const line of source.replace(/\r/g, "").replace(/\n$/, "").split("\n")) {
-					box.createDiv({ cls: "chem-line", text: formatChem(line) || "\u00a0" });
-				}
-			});
+			this.registerMarkdownCodeBlockProcessor(lang, (source, el) => renderChemBlock(source, el, this.settings.calcBlocks));
 		}
 		// Reading view
 		this.registerMarkdownPostProcessor((el) => {
@@ -413,7 +411,7 @@ export default class ChemNotesPlugin extends Plugin {
 		if (this.inConfigQuery(view, from)) return false;
 
 		const doc = view.state.doc;
-		const before = doc.sliceString(Math.max(0, from - 2), from);
+		const before = doc.sliceString(Math.max(0, from - 24), from);
 		const res = liveConvert(before, text, s);
 		if (!res) return false;
 		const start = from - res.back;
@@ -493,7 +491,7 @@ export default class ChemNotesPlugin extends Plugin {
 		try {
 			const res = balance(text);
 			editor.replaceRange(res.text, from, to);
-			new Notice(`Balanced: ${res.text}`);
+			new Notice([`Balanced: ${res.text}`, ...res.notes].join("\n"), res.notes.length ? 8000 : undefined);
 		} catch (e) {
 			new Notice(e instanceof ChemError ? e.message : `Couldn't balance: ${(e as Error).message}`, 6000);
 		}
@@ -625,6 +623,7 @@ class MolarMassModal extends Modal {
 		}
 		const total = res.total.toFixed(d);
 		contentEl.createEl("p", { cls: "chem-mass-total", text: `Total: ${total} g/mol` });
+		if (res.note) contentEl.createEl("p", { cls: "chem-note", text: res.note });
 		new Setting(contentEl)
 			.addButton((b) =>
 				b
@@ -756,6 +755,12 @@ class ChemSettingTab extends PluginSettingTab {
 					key: "massPrecision",
 					options: { standard: "Standard (IUPAC)", textbook: "Textbook (2 decimals)" },
 				},
+			},
+			{
+				name: "Calculation blocks",
+				desc: "A ```chem block with a reaction and amounts (like H2 = 5.0 g) shows the full stoichiometry: moles, limiting reactant, yield, leftovers and worked steps. Off: chem blocks only format text.",
+				aliases: ["stoichiometry", "limiting reactant", "percent yield", "code block"],
+				control: { type: "toggle", key: "calcBlocks" },
 			},
 			{
 				name: "Molar mass decimal places",
