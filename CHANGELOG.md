@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0
+## 0.4.2
 
 - Chem Notes settings now show up in Obsidian's settings search (Obsidian 1.13 and later). Older versions show the same settings page as before.
 
