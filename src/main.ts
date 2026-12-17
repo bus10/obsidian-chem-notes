@@ -5,7 +5,6 @@ import {
 	EditorSuggest,
 	EditorSuggestContext,
 	EditorSuggestTriggerInfo,
-	MarkdownView,
 	Modal,
 	Notice,
 	Plugin,
@@ -64,7 +63,7 @@ export default class ChemNotesPlugin extends Plugin {
 	private statusEl: HTMLElement | null = null;
 
 	async onload() {
-		this.settings = Object.assign({}, DEFAULTS, await this.loadData());
+		this.settings = Object.assign({}, DEFAULTS, (await this.loadData()) as Partial<ChemSettings> | null);
 		setMassPrecision(this.settings.massPrecision);
 
 		// --- Chem mode toggle -------------------------------------------------
@@ -356,7 +355,7 @@ export default class ChemNotesPlugin extends Plugin {
 		if (!target) {
 			const cur = editor.getCursor();
 			const line = editor.getLine(cur.line);
-			const re = /[A-Z][a-z]?(?:\^?\d*[+\-]|[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?/g;
+			const re = /[A-Z][a-z]?(?:\^?\d*[+-]|[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?/g;
 			let m: RegExpExecArray | null;
 			while ((m = re.exec(line)))
 				if (m.index <= cur.ch && cur.ch <= m.index + m[0].length) {
@@ -401,7 +400,7 @@ export default class ChemNotesPlugin extends Plugin {
 	private formulaAtCursor(editor: Editor): string {
 		const cur = editor.getCursor();
 		const line = editor.getLine(cur.line);
-		const re = /[A-Z(\[][A-Za-z0-9()\[\]·*₀-₉]*/g;
+		const re = /[A-Z([][A-Za-z0-9()[\]·*₀-₉]*/g;
 		let m: RegExpExecArray | null;
 		while ((m = re.exec(line))) {
 			if (m.index <= cur.ch && cur.ch <= m.index + m[0].length) return m[0];
@@ -571,7 +570,6 @@ class ChemSettingTab extends PluginSettingTab {
 			.addSlider((s) =>
 				s
 					.setLimits(0, 4, 1)
-					.setDynamicTooltip()
 					.setValue(p.settings.massDecimals)
 					.onChange(async (v) => ((p.settings.massDecimals = v), await save())),
 			);

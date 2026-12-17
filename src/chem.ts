@@ -307,7 +307,7 @@ export interface MolarMassResult {
 }
 
 export function molarMass(text: string): MolarMassResult {
-	const sp = parseSpecies(text.replace(/^\s*\d+\s*(?=[A-Z(\[])/, ""));
+	const sp = parseSpecies(text.replace(/^\s*\d+\s*(?=[A-Z([])/, ""));
 	let total = 0;
 	const rows = Object.entries(sp.atoms).map(([element, count]) => {
 		const mass = ATOMIC_MASS[element];
@@ -363,7 +363,7 @@ export function balance(equation: string): BalanceResult {
 			.split(/\s+\+\s+/)
 			.map((t) => t.trim())
 			.filter(Boolean)
-			.map((t) => t.replace(/^\d+\s*(?=[A-Za-z(\[])/, "")); // drop old coefficients
+			.map((t) => t.replace(/^\d+\s*(?=[A-Za-z([])/, "")); // drop old coefficients
 	const L = split(left);
 	const R = split(right);
 	if (!L.length || !R.length) throw new ChemError("Both sides of the arrow need at least one species");
@@ -402,7 +402,7 @@ export function balance(equation: string): BalanceResult {
 		throw new ChemError("This equation has more than one way to balance it (it's really several reactions combined)");
 
 	const f = free[0];
-	const sol: Frac[] = Array(n).fill([0n, 1n]);
+	const sol: Frac[] = Array.from({ length: n }, (): Frac => [0n, 1n]);
 	sol[f] = [1n, 1n];
 	pivots.forEach((c, i) => (sol[c] = norm([-rows[i][f][0], rows[i][f][1]])));
 
@@ -521,11 +521,11 @@ export function liveConvert(before: string, text: string, o: LiveOptions): { bac
 	const prev = before.slice(-1);
 	const prev2 = before.slice(-2);
 
-	if (o.liveSuperscripts && /[0-9+\-]/.test(text)) {
+	if (o.liveSuperscripts && /[0-9+-]/.test(text)) {
 		if (prev === "^") return { back: 1, insert: SUP[text] };
 		const supDigit = SUP_DIGIT_RE.test(prev);
 		if (/[0-9]/.test(text) && (supDigit || prev === "⁺" || prev === "⁻")) return { back: 0, insert: SUP[text] };
-		if (/[+\-]/.test(text) && supDigit) return { back: 0, insert: SUP[text] };
+		if (/[+-]/.test(text) && supDigit) return { back: 0, insert: SUP[text] };
 	}
 	if (o.liveSubscripts && /[0-9]/.test(text) && (/[A-Za-z)\]]/.test(prev) || isSubChar(prev))) {
 		return { back: 0, insert: SUB[text] };

@@ -274,7 +274,7 @@ export function formulaToName(input: string): NameResult {
 	}
 
 	if (metalCation && anions.length) {
-		let lastErr: unknown = null;
+		let lastErr: Error | null = null;
 		for (const { a, count } of anions) {
 			const total = a.charge * count;
 			if (total % cat.count !== 0) continue;
@@ -292,7 +292,7 @@ export function formulaToName(input: string): NameResult {
 					note: c.note,
 				};
 			} catch (e) {
-				lastErr = e;
+				lastErr = e instanceof Error ? e : new ChemError(String(e));
 			}
 		}
 		if (lastErr) throw lastErr;
@@ -349,7 +349,7 @@ interface AnionSpec {
 	poly: boolean;
 }
 
-const ROMAN_VALUE: Record<string, number> = Object.fromEntries(ROMAN.map((r, i) => [lower(r), i]).filter(([r]) => r));
+const ROMAN_VALUE: Record<string, number> = Object.fromEntries(ROMAN.map((r, i) => [lower(r), i] as const).filter(([r]) => r));
 
 function parseCation(word: string): CationSpec | null {
 	if (word === "ammonium") return { formula: "NH4", charge: 1, poly: true };
@@ -467,11 +467,11 @@ export function nameToFormula(input: string): NameResult {
 		// Ionic: cation + anion
 		const a = parseAnion(rest);
 		let c: CationSpec | null = null;
-		let cationErr: unknown = null;
+		let cationErr: Error | null = null;
 		try {
 			c = parseCation(first);
 		} catch (e) {
-			cationErr = e;
+			cationErr = e instanceof Error ? e : new ChemError(String(e));
 		}
 		if (a && c) return { result: fmt(combine(c, a)), kind: "formula", alternatives: [] };
 		if (a && cationErr) throw cationErr;

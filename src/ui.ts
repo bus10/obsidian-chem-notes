@@ -239,8 +239,7 @@ export class PeriodicTableModal extends Modal {
 		const grid = this.contentEl.createDiv({ cls: "chem-ptable" });
 		for (const el of ELEMENTS) {
 			const cell = grid.createDiv({ cls: `chem-pt-cell chem-cat-${el.category}` });
-			cell.style.gridRow = String(el.row);
-			cell.style.gridColumn = String(el.col);
+			cell.setCssProps({ "grid-row": String(el.row), "grid-column": String(el.col) });
 			cell.setAttr("aria-label", `${el.name} (${el.z})`);
 			cell.setAttr("tabindex", "0");
 			cell.createDiv({ cls: "chem-pt-z", text: String(el.z) });
@@ -254,15 +253,11 @@ export class PeriodicTableModal extends Modal {
 			this.cellEls.set(el.z, cell);
 		}
 		// Placeholders that point to the f-block rows
-		const la = grid.createDiv({ cls: "chem-pt-cell chem-pt-placeholder chem-cat-lanthanide", text: "57–71" });
-		la.style.gridRow = "6";
-		la.style.gridColumn = "3";
-		const ac = grid.createDiv({ cls: "chem-pt-cell chem-pt-placeholder chem-cat-actinide", text: "89–103" });
-		ac.style.gridRow = "7";
-		ac.style.gridColumn = "3";
-		const gap = grid.createDiv({ cls: "chem-pt-gap" });
-		gap.style.gridRow = "8";
-		gap.style.gridColumn = "1 / span 18";
+		grid.createDiv({ cls: "chem-pt-cell chem-pt-placeholder chem-pt-la chem-cat-lanthanide", text: "57–71" });
+
+		grid.createDiv({ cls: "chem-pt-cell chem-pt-placeholder chem-pt-ac chem-cat-actinide", text: "89–103" });
+
+		grid.createDiv({ cls: "chem-pt-gap" });
 
 		this.detailEl = this.contentEl.createDiv({ cls: "chem-pt-detail" });
 		this.detailEl.createEl("p", {
