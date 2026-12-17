@@ -417,5 +417,16 @@ eq("block markdown has table and steps", ((m: string) => m.includes("| H₂ (lim
 eq("explanation markdown", explanationMarkdown({ given: ["a"], steps: [{ title: "T", formula: "f", work: ["w"] }], answers: ["x"] }), "**Given**\n\n- a\n\n**1. T**\n\n- f\n- w\n\n**Answer**\n\n- x");
 eq("guard digits", [guard(2.4801587, 1), guard(0.0123456, 3), guard(1234567, 3)], ["2.48", "0.012346", "1.2346 × 10⁶"]);
 
+// Codex review on PR 23
+const pyMol = block("2H2 + O2 -> 2H2O\nH2 = 2.00 mol\nactual H2O = 0.500 mol").result!;
+eq("percent yield from moles", formatSig(pyMol.percentYield!.percent, 3), "25.0");
+eq("percent yield step shows grams", pyMol.explanation.steps[pyMol.explanation.steps.length - 1].work, ["actual = 0.500 mol = 9.0075 g", "9.0075 g ÷ 36.030 g × 100% = 25.000%"]);
+const states = block("H2O(l) -> H2O(g)\nH2O(l) = 18.0 g\nactual H2O(g) = 10.0 g");
+eq("same formula told apart by state", [states.issues, formatSig(states.result!.percentYield!.percent, 3)], [[], "55.6"]);
+eq("same formula without a state is ambiguous", block("H2O(l) -> H2O(g)\nH2O = 18.0 g").issues[0].message.includes("appears more than once"), true);
+const neg = block("H2 + O2 -> H2O\nH2 = -2.00 g\nO2 = 16.0 g");
+eq("negative amount stops the calculation", [neg.result, neg.issues.map((x) => [x.line, x.level])], [null, [[1, "error"]]]);
+eq("unrelated note line is only a warning", block("H2 + O2 -> H2O\nH2 = 2.00 g\nT = hot").issues.map((x) => x.level), ["warning"]);
+
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 (globalThis as unknown as { process: { exit(code: number): never } }).process.exit(fail ? 1 : 0);

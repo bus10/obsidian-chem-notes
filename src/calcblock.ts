@@ -63,7 +63,7 @@ export interface StoichBlockResult {
 	limiting: string | null;
 	/** Reactants left over, by label. */
 	excess: string[];
-	percentYield: { label: string; actual: string; theoreticalG: number; percent: number; sigFigs: number } | null;
+	percentYield: { label: string; actual: string; actualG: number; theoreticalG: number; percent: number; sigFigs: number } | null;
 	explanation: Explanation;
 	notes: string[];
 }
@@ -140,6 +140,7 @@ export const stoichBlock: BlockType<StoichBlockResult> = {
 		const issues: BlockIssue[] = [];
 		let eqLine = -1;
 		const amounts: ParsedAmount[] = [];
+		const others: number[] = [];
 		lines.forEach((text, i) => {
 			if (isBlank(text)) return;
 			if (isAmountLine(text)) {
@@ -153,7 +154,7 @@ export const stoichBlock: BlockType<StoichBlockResult> = {
 			} else if (ARROW_RE.test(text) && eqLine === -1) {
 				eqLine = i;
 			} else {
-				issues.push({ line: i, message: "Not part of the calculation. Use one reaction line and lines like: H2 = 5.0 g", level: "warning" });
+				others.push(i);
 			}
 		});
 		if (eqLine === -1) return { result: null, issues: [{ line: null, message: "Add a reaction line, like: 2H2 + O2 -> 2H2O", level: "error" }, ...issues] };
@@ -168,13 +169,39 @@ export const stoichBlock: BlockType<StoichBlockResult> = {
 		const labels = bal.species.map((s) => formatChem(s.raw));
 		const keys = bal.species.map(reading);
 
+		// A line that assigns something to a species in the equation but isn't a valid
+		// amount ("H2 = -2.00 g") stops the calculation rather than being skipped.
+		for (const i of others) {
+			const lhs = /^\s*(?:actual\s+)?(.+?)\s*=/.exec(lines[i])?.[1];
+			let known = false;
+			try {
+				known = lhs !== undefined && keys.includes(reading(parseSpecies(lhs)));
+			} catch {
+				known = false;
+			}
+			issues.push(
+				known
+					? { line: i, message: "Write the amount as a positive number and a unit, like: H2 = 2.00 g", level: "error" }
+					: { line: i, message: "Not part of the calculation. Use one reaction line and lines like: H2 = 5.0 g", level: "warning" },
+			);
+		}
+		/** Index of the species an amount line names; a state such as (g) picks between same-formula species. */
+		const findSpecies = (text: string): number => {
+			const sp = parseSpecies(text);
+			const matches = keys.flatMap((k, i) => (k === reading(sp) ? [i] : []));
+			if (matches.length <= 1) return matches[0] ?? -1;
+			const byState = matches.filter((i) => bal.species[i].state.toLowerCase() === sp.state.toLowerCase());
+			if (byState.length === 1) return byState[0];
+			throw new ChemError(`${formatChem(text)} appears more than once in the equation; add its state, like ${formatChem(sp.formula)}(g)`);
+		};
+
 		// Match each amount line to a species in the equation.
 		const givenAt: Record<number, ParsedAmount> = {};
 		let actual: { index: number; amount: ParsedAmount } | null = null;
 		for (const a of amounts) {
 			let idx = -1;
 			try {
-				idx = keys.indexOf(reading(parseSpecies(a.species)));
+				idx = findSpecies(a.species);
 			} catch (e) {
 				issues.push({ line: a.line, message: msg(e), level: "error" });
 				continue;
@@ -241,7 +268,7 @@ export const stoichBlock: BlockType<StoichBlockResult> = {
 			if (actualG === null || row.changeG === null) issues.push({ line: a.line, message: "Percent yield needs a mass", level: "warning" });
 			else {
 				const ysf = Math.min(sf, a.sf);
-				percentYield = { label: row.label, actual: a.typed, theoreticalG: row.changeG, percent: (actualG / row.changeG) * 100, sigFigs: ysf };
+				percentYield = { label: row.label, actual: a.typed, actualG, theoreticalG: row.changeG, percent: (actualG / row.changeG) * 100, sigFigs: ysf };
 				if (percentYield.percent > 100)
 					issues.push({ line: a.line, message: "The actual yield is more than the theoretical yield. Check the amounts (a wet or impure product can do this)", level: "warning" });
 			}
@@ -346,7 +373,10 @@ function explain(
 		steps.push({
 			title: "Percent yield",
 			formula: "percent yield = actual ÷ theoretical × 100%",
-			work: [`${py.actual} ÷ ${g(py.theoreticalG)} g × 100% = ${guard(py.percent, py.sigFigs)}%`],
+			work: [
+				...(/^\S+ g$/.test(py.actual) ? [] : [`actual = ${py.actual} = ${g(py.actualG)} g`]),
+				`${/^\S+ g$/.test(py.actual) ? py.actual : `${g(py.actualG)} g`} ÷ ${g(py.theoreticalG)} g × 100% = ${guard(py.percent, py.sigFigs)}%`,
+			],
 		});
 
 	const answers: string[] = [];
