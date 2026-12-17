@@ -270,7 +270,7 @@ export default class ChemNotesPlugin extends Plugin {
 			this.registerMarkdownCodeBlockProcessor(lang, (source, el) => {
 				const box = el.createDiv({ cls: "chem-block" });
 				for (const line of source.replace(/\r/g, "").replace(/\n$/, "").split("\n")) {
-					box.createDiv({ cls: "chem-line", text: formatChem(line) || " " });
+					box.createDiv({ cls: "chem-line", text: formatChem(line) || "\u00a0" });
 				}
 			});
 		}
