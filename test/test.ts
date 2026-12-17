@@ -1,9 +1,9 @@
 import { electronConfig } from "../src/config";
-import { formulaToName, nameToFormula, convertName } from "../src/naming";
+import { formulaToName, nameToFormula, convertName, UnsupportedNameError } from "../src/naming";
 import { calculate, roundSig } from "../src/units";
 import { stoichiometry, sigFigs, formatSig, stoichMarkdown } from "../src/stoich";
 import { ELEMENTS, ELEMENT_BY_SYMBOL, setMassPrecision } from "../src/elements";
-import { liveConvert, formatChem, inlineChemBody, unformatChem, balance, molarMass, parseSpecies } from "../src/chem";
+import { liveConvert, formatChem, inlineChemBody, unformatChem, balance, molarMass, parseSpecies, readBareCharge } from "../src/chem";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
 	const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -59,7 +59,7 @@ const type = (keys: string) => {
 	let doc = "";
 	const o = { liveSubscripts: true, liveSuperscripts: true, liveArrows: true };
 	for (const k of keys) {
-		const r = liveConvert(doc.slice(-2), k, o);
+		const r = liveConvert(doc.slice(-24), k, o);
 		doc = r ? doc.slice(0, doc.length - r.back) + r.insert : doc + k;
 	}
 	return doc;
@@ -282,6 +282,93 @@ let mixedRejected = false;
 try { stoichiometry("H2 + O2 -> H2O", { 0: { value: "1", unit: "mol" }, 2: { value: "2", unit: "mol" } }); }
 catch { mixedRejected = true; }
 eq("reject conflicting amounts", mixedRejected, true);
+
+
+// ---------------------------------------------------------------------------
+// 0.4.4 review fixes (regression tests)
+// ---------------------------------------------------------------------------
+setMassPrecision("standard");
+const sp = (f: string) => { try { const x = parseSpecies(f); return [x.atoms, x.charge]; } catch (e) { return "ERR: " + (e as Error).message; } };
+const errs = (f: () => unknown) => { try { f(); return false; } catch { return true; } };
+// Bare charges: digits before the sign are the charge when that's the plausible reading
+eq("Fe2+ is iron(II)", sp("Fe2+"), [{ Fe: 1 }, 2]);
+eq("Fe2+ molar mass", molarMass("Fe2+").total, 55.845);
+eq("Fe^2+ unchanged", sp("Fe^2+"), [{ Fe: 1 }, 2]);
+eq("Fe^+2 sign first", sp("Fe^+2"), [{ Fe: 1 }, 2]);
+eq("Cu2+", sp("Cu2+"), [{ Cu: 1 }, 2]);
+eq("Al3+", sp("Al3+"), [{ Al: 1 }, 3]);
+eq("Hg2+ is mercury(II)", sp("Hg2+"), [{ Hg: 1 }, 2]);
+eq("Hg22+ is Hg2 2+", sp("Hg22+"), [{ Hg: 2 }, 2]);
+eq("SO42- is sulfate", sp("SO42-"), [{ S: 1, O: 4 }, -2]);
+eq("PO43-", sp("PO43-"), [{ P: 1, O: 4 }, -3]);
+eq("Cr2O72-", sp("Cr2O72-"), [{ Cr: 2, O: 7 }, -2]);
+eq("CO3 2- with a space", sp("CO3 2-"), [{ C: 1, O: 3 }, -2]);
+eq("O22- is peroxide", sp("O22-"), [{ O: 2 }, -2]);
+eq("NH4+ stays ammonium", sp("NH4+"), [{ N: 1, H: 4 }, 1]);
+eq("NO3- stays nitrate", sp("NO3-"), [{ N: 1, O: 3 }, -1]);
+eq("MnO4- stays", sp("MnO4-"), [{ Mn: 1, O: 4 }, -1]);
+eq("O2+ stays dioxygenyl", sp("O2+"), [{ O: 2 }, 1]);
+eq("H2+ stays molecular", sp("H2+"), [{ H: 2 }, 1]);
+eq("I3- stays triiodide", sp("I3-"), [{ I: 3 }, -1]);
+eq("C12H22O11+ keeps O11", sp("C12H22O11+"), [{ C: 12, H: 22, O: 11 }, 1]);
+eq("C60- keeps C60", sp("C60-"), [{ C: 60 }, -1]);
+eq("O2- read as oxide, with a note", [sp("O2-"), Boolean(parseSpecies("O2-").note)], [[{ O: 1 }, -2], true]);
+eq("O2^- is superoxide", sp("O2^-"), [{ O: 2 }, -1]);
+eq("N3- note mentions azide spelling", parseSpecies("N3-").note?.includes("N3^-"), true);
+eq("Fe2+ has no note", parseSpecies("Fe2+").note, undefined);
+eq("readBareCharge none", readBareCharge("H2O"), null);
+eq("format Fe2+", formatChem("Fe2+ + Ce4+ -> Fe3+ + Ce3+"), "Fe²⁺ + Ce⁴⁺ → Fe³⁺ + Ce³⁺");
+eq("format SO42-", formatChem("SO42- and NH4+ and O2+"), "SO₄²⁻ and NH₄⁺ and O₂⁺");
+eq("format 2H2+O2 untouched plus", formatChem("2H2+O2"), "2H₂+O₂");
+eq("balance bare redox", balance("Fe2+ + Ce4+ -> Fe3+ + Ce3+").text, "Fe²⁺ + Ce⁴⁺ → Fe³⁺ + Ce³⁺");
+eq("balance bare permanganate", balance("MnO4- + Fe2+ + H+ -> Mn2+ + Fe3+ + H2O").text, "MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O");
+eq("balance notes", balance("Na+ + O2- -> Na2O").notes.length, 1);
+eq("live Fe2+", type("Fe2+ + Cu"), "Fe²⁺ + Cu");
+eq("live SO42-", type("SO42-"), "SO₄²⁻");
+eq("live NH4+ unchanged", type("NH4+"), "NH₄+");
+eq("live 2H2+O2 unchanged", type("2H2+O2->2H2O"), "2H₂+O₂→2H₂O");
+eq("live Na2O+H2O unchanged", type("Na2O+H2O"), "Na₂O+H₂O");
+// Naming
+eq("name Fe3O4", fn("Fe3O4"), "iron(II,III) oxide");
+eq("name Pb3O4", fn("Pb3O4"), "lead(II,IV) oxide");
+eq("name Mn3O4", fn("Mn3O4"), "manganese(II,III) oxide");
+eq("name Co3O4", fn("Co3O4"), "cobalt(II,III) oxide");
+eq("name KO2", fn("KO2"), "potassium superoxide");
+eq("name CsO2", fn("CsO2"), "cesium superoxide");
+eq("name Na2O2 still peroxide", fn("Na2O2"), "sodium peroxide");
+eq("name K2O still oxide", fn("K2O"), "potassium oxide");
+eq("name BaO2 still peroxide", fn("BaO2"), "barium peroxide");
+eq("name Fe2+ ion", fn("Fe2+"), "iron(II) ion");
+eq("name SO42- ion", fn("SO42-"), "sulfate ion");
+eq("formula iron(II,III) oxide", nf("iron(II,III) oxide"), "Fe₃O₄");
+eq("formula lead(II,IV) oxide", nf("lead(II,IV) oxide"), "Pb₃O₄");
+eq("formula potassium superoxide", nf("potassium superoxide"), "KO₂");
+eq("name invalid formula", fn("H2()O").startsWith("ERR: That isn't a valid formula"), true);
+eq("name unknown element is invalid", fn("Xx2O").startsWith("ERR: That isn't a valid formula"), true);
+let unsupported: unknown = null; try { formulaToName("C6H5COOH"); } catch (e) { unsupported = e; }
+eq("organic is unsupported, not invalid", unsupported instanceof UnsupportedNameError, true);
+let invalidCharge: unknown = null; try { formulaToName("NaCl2"); } catch (e) { invalidCharge = e; }
+eq("NaCl2 is a charge error, not unsupported", invalidCharge instanceof UnsupportedNameError, false);
+// Validation
+eq("H2()O rejected", errs(() => parseSpecies("H2()O")), true);
+eq("() rejected", errs(() => parseSpecies("()")), true);
+eq("H0 rejected", errs(() => parseSpecies("H0")), true);
+eq("deep nesting rejected", errs(() => parseSpecies("(".repeat(20) + "H" + ")".repeat(20))), true);
+eq("normal nesting ok", sp("[Co(NH3)4(H2O)2]Cl3"), [{ Co: 1, N: 4, H: 16, O: 2, Cl: 3 }, 0]);
+eq("overflowing counts rejected", errs(() => parseSpecies("(H999999)999999")), true);
+eq("huge count rejected", errs(() => parseSpecies("H99999999999999999999")), true);
+eq("Fe+2 rejected with advice", sp("Fe+2"), "ERR: Write the charge with ^ and the number first, like Fe^2+");
+eq("Fe^2 rejected", errs(() => parseSpecies("Fe^2")), true);
+eq("Fe^0+ rejected", errs(() => parseSpecies("Fe^0+")), true);
+eq("Fe^99+ rejected", errs(() => parseSpecies("Fe^99+")), true);
+eq("double charge rejected", errs(() => parseSpecies("Na+-")), true);
+eq("leading decimal rejected", errs(() => parseSpecies("2.5H2O")), true);
+eq("e^2- rejected", errs(() => parseSpecies("e^2-")), true);
+eq("e- still an electron", sp("e-"), [{}, -1]);
+eq("empty hydrate part rejected", errs(() => parseSpecies("CuSO4*")), true);
+eq("zero hydrate rejected", errs(() => parseSpecies("CuSO4*0H2O")), true);
+eq("lowercase symbol rejected", errs(() => parseSpecies("h2o")), true);
+eq("balance rejects decimal coefficient", errs(() => balance("2.5H2 + O2 -> H2O")), true);
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 (globalThis as unknown as { process: { exit(code: number): never } }).process.exit(fail ? 1 : 0);

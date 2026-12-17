@@ -413,7 +413,7 @@ export default class ChemNotesPlugin extends Plugin {
 		if (this.inConfigQuery(view, from)) return false;
 
 		const doc = view.state.doc;
-		const before = doc.sliceString(Math.max(0, from - 2), from);
+		const before = doc.sliceString(Math.max(0, from - 24), from);
 		const res = liveConvert(before, text, s);
 		if (!res) return false;
 		const start = from - res.back;
@@ -493,7 +493,7 @@ export default class ChemNotesPlugin extends Plugin {
 		try {
 			const res = balance(text);
 			editor.replaceRange(res.text, from, to);
-			new Notice(`Balanced: ${res.text}`);
+			new Notice([`Balanced: ${res.text}`, ...res.notes].join("\n"), res.notes.length ? 8000 : undefined);
 		} catch (e) {
 			new Notice(e instanceof ChemError ? e.message : `Couldn't balance: ${(e as Error).message}`, 6000);
 		}
@@ -625,6 +625,7 @@ class MolarMassModal extends Modal {
 		}
 		const total = res.total.toFixed(d);
 		contentEl.createEl("p", { cls: "chem-mass-total", text: `Total: ${total} g/mol` });
+		if (res.note) contentEl.createEl("p", { cls: "chem-note", text: res.note });
 		new Setting(contentEl)
 			.addButton((b) =>
 				b

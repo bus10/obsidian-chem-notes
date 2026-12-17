@@ -4,7 +4,7 @@ import { ConfigResult, electronConfig } from "./config";
 import { Category, ELEMENTS, ElementInfo } from "./elements";
 import { Amount, StoichResult, formatSig, stoichMarkdown, stoichiometry } from "./stoich";
 import { balance } from "./chem";
-import { NameResult, convertName } from "./naming";
+import { NameResult, UnsupportedNameError, convertName } from "./naming";
 import { CalcResult, calculate } from "./units";
 
 const errMsg = (e: unknown) => (e instanceof ChemError ? e.message : (e as Error).message);
@@ -99,6 +99,7 @@ export class StoichModal extends Modal {
 		}
 		this.titleEl.setText("Stoichiometry");
 		this.contentEl.createEl("p", { cls: "chem-stoich-eq", text: bal.text });
+		for (const n of bal.notes) this.contentEl.createEl("p", { cls: "chem-note", text: n });
 		this.contentEl.createEl("p", {
 			cls: "chem-muted",
 			text: "Enter what you have (grams or moles). Give two or more reactants to find the limiting one.",
@@ -463,7 +464,8 @@ export class NameModal extends OneBoxModal {
 			if (r.alternatives.length) el.createEl("p", { cls: "chem-muted", text: `Also called: ${r.alternatives.join(", ")}` });
 			if (r.note) el.createEl("p", { cls: "chem-muted", text: r.note });
 		} catch (e) {
-			el.createEl("p", { cls: "chem-error", text: errMsg(e) });
+			// A valid formula we can't name isn't the user's mistake, so it isn't shown as an error.
+			el.createEl("p", { cls: e instanceof UnsupportedNameError ? "chem-muted" : "chem-error", text: errMsg(e) });
 		}
 	}
 

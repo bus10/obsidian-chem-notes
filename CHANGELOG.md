@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Planned as 0.4.4. Rename this heading to the version when releasing.
+
+- Charges written without `^` are read the way they're meant: `Fe2+` is Fe²⁺ (55.845 g/mol, not Fe₂⁺), `SO42-` is SO₄²⁻ and `Hg22+` is Hg₂²⁺. Molecular ions such as `NH4+`, `NO3-`, `O2+` and `I3-` keep their subscripts. Balancing, molar mass, stoichiometry, naming, formatting and live typing all read charges this way.
+- Genuinely ambiguous charges, such as `O2-` (oxide or superoxide) and `N3-` (nitride or azide), are read as the single-atom ion, with a note that shows how to write the other one.
+- Live typing: `Fe2` then `+` gives Fe²⁺. Typing an arrow straight after a formula, as in `O2->`, still gives O₂→.
+- Naming: mixed oxidation states (`Fe3O4` iron(II,III) oxide, `Pb3O4` lead(II,IV) oxide, `Mn3O4`, `Co3O4`) and alkali-metal superoxides (`KO2` potassium superoxide), in both directions.
+- Naming tells an invalid formula apart from a valid one it can't name yet (shown in grey, not as an error).
+- Formulas are checked more strictly: empty brackets (`H2()O`), counts of 0, charges without `^` after the sign (`Fe+2`), a charge of 0 or above 12, bare decimals (`2.5H2O`), electrons with a charge other than 1−, nesting deeper than 8 brackets and atom counts above 10⁹ are rejected with an explanation. `Fe^+2` is accepted as Fe²⁺.
+- Manganese lists +3 among its common charges. The atomic mass unit uses the CODATA 2022 value.
+
 ## 0.4.3
 
 - Equations with fractional hydrates such as `CaSO4*0.5H2O` now balance.

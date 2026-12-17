@@ -2,7 +2,7 @@
 // for every input, and fast-check searches for a counterexample and shrinks it.
 // Run with `npm test`. Set FC_SEED to replay a failure, FC_RUNS to search longer.
 import * as fc from "fast-check";
-import { balance, formatChem, ChemError, Species } from "../src/chem";
+import { balance, formatChem, liveConvert, parseSpecies, ChemError, Species } from "../src/chem";
 import { formatSig, parseNumber, sigFigs, stoichiometry, Amount } from "../src/stoich";
 import { calculate } from "../src/units";
 
@@ -250,6 +250,59 @@ prop(
 		const got = balance(eqn).coefficients;
 		const want = reverse ? [...expected.slice(1), expected[0]] : expected;
 		check(JSON.stringify(got) === JSON.stringify(want), `${eqn}: got [${got.join(", ")}], want [${want.join(", ")}]`);
+	}),
+);
+
+// ---------------------------------------------------------------------------
+// One reading of a formula everywhere: parsing, formatting and live typing agree
+// ---------------------------------------------------------------------------
+
+const typeLive = (keys: string) => {
+	let doc = "";
+	const o = { liveSubscripts: true, liveSuperscripts: true, liveArrows: true };
+	for (const k of keys) {
+		const r = liveConvert(doc.slice(-24), k, o);
+		doc = r ? doc.slice(0, doc.length - r.back) + r.insert : doc + k;
+	}
+	return doc;
+};
+const reading = (f: string) => {
+	const x = parseSpecies(f);
+	return JSON.stringify([Object.entries(x.atoms).sort(), x.charge]);
+};
+// Species written with bare charges ("Fe2+", "SO42-", "NH4+") as well as the pool.
+const bareArb = fc.oneof(
+	fc.constantFrom(...POOL),
+	fc.record({ el: fc.constantFrom("Fe", "Cu", "Al", "Mg", "Na", "Cl", "O", "N", "S", "H", "I", "Hg", "Ce", "Mn"), n: fc.integer({ min: 1, max: 4 }), sign: fc.constantFrom("+", "-") })
+		.map(({ el, n, sign }) => `${el}${n > 1 ? n : ""}${sign}`),
+	fc.record({ ion: fc.constantFrom("SO4", "PO4", "Cr2O7", "CO3", "NH4", "NO3", "MnO4", "Hg2", "O2"), n: fc.integer({ min: 1, max: 3 }), sign: fc.constantFrom("+", "-") })
+		.map(({ ion, n, sign }) => `${ion}${n > 1 ? n : ""}${sign}`),
+);
+
+prop(
+	"formulas: the formatted text and the live-typed text parse to the same species as the plain text",
+	fc.property(bareArb, (f) => {
+		let want: string;
+		try {
+			want = reading(f);
+		} catch (e) {
+			if (e instanceof ChemError) return;
+			throw e;
+		}
+		check(reading(formatChem(f)) === want, `${f} -> ${formatChem(f)} reads differently`);
+		const typed = typeLive(f);
+		check(reading(typed) === want, `${f} typed live -> ${typed} reads differently`);
+	}),
+	500,
+);
+
+prop(
+	"formulas: typing a whole equation live and formatting it give equations that balance the same way",
+	fc.property(reactionArb, ({ L, R }) => {
+		const eqn = `${L.join(" + ")} -> ${R.join(" + ")}`;
+		const want = balance(eqn).coefficients;
+		check(JSON.stringify(balance(typeLive(eqn)).coefficients) === JSON.stringify(want), `live: ${typeLive(eqn)}`);
+		check(JSON.stringify(balance(formatChem(eqn)).coefficients) === JSON.stringify(want), `formatted: ${formatChem(eqn)}`);
 	}),
 );
 

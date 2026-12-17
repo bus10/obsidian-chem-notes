@@ -1,9 +1,12 @@
-import { ChemError, formatChem, unformatChem } from "./chem";
+import { ChemError, formatChem, parseSpecies, readBareCharge, unformatChem } from "./chem";
 import { ELEMENTS, ELEMENT_BY_SYMBOL } from "./elements";
 
 // Formula <-> name for the compounds met in general chemistry: ionic compounds
 // (with Stock-system Roman numerals and polyatomic ions), acids, binary molecular
 // compounds (Greek prefixes), hydrates, single ions, elements and a few common names.
+
+/** A valid formula that this converter doesn't know how to name (organic, complex ions...). */
+export class UnsupportedNameError extends ChemError {}
 
 export interface NameResult {
 	/** What we produced: a name, or a Unicode formula. */
@@ -69,6 +72,9 @@ const POLYATOMIC: Anion[] = [
 	{ formula: "BO3", charge: 3, name: "borate" },
 	{ formula: "MoO4", charge: 2, name: "molybdate" },
 ];
+
+/** O₂⁻, only for the alkali metals (KO₂ potassium superoxide). */
+const SUPEROXIDE: Anion = { formula: "O2", charge: 1, name: "superoxide" };
 
 /** Monatomic anions: symbol -> [root, charge]. The name is root + "ide". */
 const IDE: Record<string, [string, number]> = {
@@ -201,6 +207,12 @@ function hydratePrefix(n: number): string {
 export function formulaToName(input: string): NameResult {
 	let s = unformatChem(input).replace(/−/g, "-").replace(/\s+/g, "");
 	if (!s) throw new ChemError("Type a formula like Fe2(SO4)3");
+	// Anything that isn't a valid formula is reported as such, before naming is tried.
+	try {
+		parseSpecies(input);
+	} catch (e) {
+		throw new ChemError(`That isn't a valid formula: ${e instanceof Error ? e.message : String(e)}`);
+	}
 	let state = "";
 	const st = /\((s|l|g|aq)\)$/i.exec(s);
 	if (st) {
@@ -220,9 +232,17 @@ export function formulaToName(input: string): NameResult {
 	const common = COMMON.find(([fs]) => fs.includes(s));
 	if (common) return { result: common[1], kind: "name", alternatives: common[2] ?? [] };
 
-	// Ions: Fe^3+, SO4^2-, NH4+
-	const ch = s.includes("^") ? /\^\{?(\d*)([+-])\}?$/.exec(s) : /()([+-])$/.exec(s);
-	if (ch) return ionName(s.slice(0, -ch[0].length), (ch[1] ? parseInt(ch[1], 10) : 1) * (ch[2] === "+" ? 1 : -1));
+	// Ions: Fe^3+, SO4^2-, NH4+, Fe2+ (read the same way as everywhere else)
+	const ch = /\^\{?(?:(\d*)([+-])|([+-])(\d+))\}?$/.exec(s);
+	if (ch) {
+		const digits = ch[1] ?? ch[4];
+		return ionName(s.slice(0, -ch[0].length), (digits ? parseInt(digits, 10) : 1) * ((ch[2] ?? ch[3]) === "+" ? 1 : -1));
+	}
+	const bare = readBareCharge(s);
+	if (bare) {
+		const r = ionName(bare.body, bare.charge);
+		return bare.note ? { ...r, note: r.note ? `${r.note} ${bare.note}` : bare.note } : r;
+	}
 
 	// Elements: Fe, O2, P4
 	const elem = /^([A-Z][a-z]?)(\d*)$/.exec(s);
@@ -255,8 +275,11 @@ export function formulaToName(input: string): NameResult {
 		}
 		if (poly) anions.push({ a: poly, count: 1 });
 		// Na2O2: peroxide written without parentheses
-		if (mono && mono[1] === "O" && mono[2] && parseInt(mono[2], 10) % 2 === 0)
+		if (mono && mono[1] === "O" && mono[2] && parseInt(mono[2], 10) % 2 === 0) {
 			anions.push({ a: anionByFormula("O2")!, count: parseInt(mono[2], 10) / 2 });
+			// KO2: superoxide (alkali metals only)
+			if (FIXED_CHARGE[cat.sym] === 1 && cat.sym !== "Ag") anions.push({ a: SUPEROXIDE, count: parseInt(mono[2], 10) / 2 });
+		}
 	}
 
 	const metalCation = cat.sym === "NH4" || isMetal(cat.sym);
@@ -295,8 +318,26 @@ export function formulaToName(input: string): NameResult {
 				lastErr = e instanceof Error ? e : new ChemError(String(e));
 			}
 		}
+		// Mixed oxidation states: Fe3O4 = iron(II,III) oxide, Pb3O4 = lead(II,IV) oxide
+		if (cat.sym !== "NH4" && FIXED_CHARGE[cat.sym] === undefined) {
+			for (const { a, count } of anions) {
+				const mixed = mixedValence(cat.sym, cat.count, a.charge * count);
+				if (!mixed) continue;
+				const [lo, nLo, hi, nHi] = mixed;
+				return {
+					result: `${elName(cat.sym)}(${ROMAN[lo]},${ROMAN[hi]}) ${a.name}`,
+					kind: "name",
+					alternatives: [],
+					note: `Mixed oxidation states: ${nLo} ${cat.sym} at +${lo} and ${nHi} at +${hi}`,
+				};
+			}
+		}
 		if (lastErr) throw lastErr;
-		throw new ChemError(`The charges in ${formatChem(s)} don't balance`);
+		const known = ELEMENT_BY_SYMBOL[cat.sym]?.charges.filter((c) => c > 0) ?? [];
+		throw new ChemError(
+			`The charges in ${formatChem(s)} don't balance` +
+				(known.length ? ` with any common charge of ${elName(cat.sym)} (${known.map((c) => `+${c}`).join(", ")})` : ""),
+		);
 	}
 
 	// Binary molecular: N2O4, PCl5, CO
@@ -312,8 +353,10 @@ export function formulaToName(input: string): NameResult {
 	}
 
 	if (anions.length === 0)
-		throw new ChemError(`I don't recognise the ion "${formatChem(rest)}". I can name ionic compounds, acids, binary molecular compounds, hydrates and some common molecules.`);
-	throw new ChemError(`I can't name ${formatChem(s)}`);
+		throw new UnsupportedNameError(
+			`${formatChem(s)} looks like a valid formula, but I can't name it: I don't recognise the ion "${formatChem(rest)}". I can name ionic compounds, acids, binary molecular compounds, hydrates and some common molecules.`,
+		);
+	throw new UnsupportedNameError(`${formatChem(s)} looks like a valid formula, but naming this kind of compound isn't supported yet`);
 }
 
 function ionName(body: string, charge: number): NameResult {
@@ -331,7 +374,28 @@ function ionName(body: string, charge: number): NameResult {
 		if (poly && poly.charge === -charge) return { result: `${poly.name} ion`, kind: "name", alternatives: (poly.altNames ?? []).map((n) => `${n} ion`) };
 		if (IDE[body] && IDE[body][1] === -charge) return { result: `${ideName(body)} ion`, kind: "name", alternatives: [] };
 	}
-	throw new ChemError(`I don't recognise the ion ${formatChem(`${body}^${Math.abs(charge)}${charge > 0 ? "+" : "-"}`)}`);
+	throw new UnsupportedNameError(`I don't recognise the ion ${formatChem(`${body}^${Math.abs(charge)}${charge > 0 ? "+" : "-"}`)}`);
+}
+
+/**
+ * Two common charges of a metal that together balance the anions, e.g. Fe₃O₄:
+ * 3 Fe share +8 -> one Fe²⁺ and two Fe³⁺. Returns [low, nLow, high, nHigh] with the
+ * closest pair of charges, or null.
+ */
+function mixedValence(sym: string, count: number, total: number): [number, number, number, number] | null {
+	if (count < 2) return null;
+	const charges = (ELEMENT_BY_SYMBOL[sym]?.charges ?? []).filter((c) => c > 0).sort((a, b) => a - b);
+	let best: [number, number, number, number] | null = null;
+	for (let i = 0; i < charges.length; i++)
+		for (let j = i + 1; j < charges.length; j++) {
+			const [lo, hi] = [charges[i], charges[j]];
+			// nLo + nHi = count, lo*nLo + hi*nHi = total
+			const nHi = (total - lo * count) / (hi - lo);
+			const nLo = count - nHi;
+			if (!Number.isInteger(nHi) || nHi < 1 || nLo < 1) continue;
+			if (!best || hi - lo < best[2] - best[0]) best = [lo, nLo, hi, nHi];
+		}
+	return best;
 }
 
 // ---------------------------------------------------------------------------
@@ -379,6 +443,7 @@ function parseCation(word: string): CationSpec | null {
 }
 
 function parseAnion(text: string): AnionSpec | null {
+	if (text === "superoxide") return { formula: "O2", charge: 1, poly: true };
 	const poly = POLYATOMIC.find((a) => a.name === text || a.altNames?.includes(text));
 	if (poly) return { formula: poly.formula, charge: poly.charge, poly: true };
 	for (const [sym, [root, charge]] of Object.entries(IDE)) if (text === root + "ide") return { formula: sym, charge, poly: false };
@@ -472,6 +537,25 @@ export function nameToFormula(input: string): NameResult {
 			c = parseCation(first);
 		} catch (e) {
 			cationErr = e instanceof Error ? e : new ChemError(String(e));
+		}
+		// Mixed oxidation states: iron(ii,iii) oxide
+		const mixed = /^([a-z]+)\(([ivx]+),([ivx]+)\)$/.exec(first);
+		if (a && mixed && ELEMENT_BY_NAME[mixed[1]]) {
+			const sym = ELEMENT_BY_NAME[mixed[1]];
+			const [lo, hi] = [ROMAN_VALUE[mixed[2]], ROMAN_VALUE[mixed[3]]];
+			if (!lo || !hi || lo >= hi) throw new ChemError(`Write the lower charge first, like ${mixed[1]}(II,III)`);
+			// At least one cation of each charge. Three cations first, the usual M₃O₄ spinels
+			// (Fe₃O₄, Pb₃O₄, Mn₃O₄, Co₃O₄); then other small numbers.
+			for (const n of [3, 2, 4, 5, 6, 7, 8])
+				for (let nHi = 1; nHi < n; nHi++) {
+					const pos = lo * (n - nHi) + hi * nHi;
+					if (pos % a.charge === 0) {
+						const na = pos / a.charge;
+						const anion = na === 1 ? a.formula : a.poly && a.formula.length > 2 ? `(${a.formula})${na}` : a.formula + na;
+						return { result: fmt(sym + n + anion), kind: "formula", alternatives: [], note: `${n - nHi} ${sym} at +${lo} and ${nHi} at +${hi}` };
+					}
+				}
+			throw new ChemError(`I can't find a formula for ${n}`);
 		}
 		if (a && c) return { result: fmt(combine(c, a)), kind: "formula", alternatives: [] };
 		if (a && cationErr) throw cationErr;

@@ -23,6 +23,7 @@
 
 .chem-muted { color: var(--text-muted); font-size: 0.9em; }
 .chem-error { color: var(--text-error); }
+.chem-note { color: var(--text-warning); font-size: 0.9em; }
 
 /* Stoichiometry */
 .chem-stoich-eq { font-size: 1.25em; font-weight: 600; text-align: center; }
