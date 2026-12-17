@@ -62,6 +62,8 @@ const DEFAULTS: ChemSettings = {
 
 /** Noble-gas core in electron-config shorthand, e.g. the [Ar] in [Ar]3d⁵. */
 const NOBLE_RE = /\[(He|Ne|Ar|Kr|Xe|Rn|Og)\]/g;
+/** Matches in s, with a fresh regex so a shared lastIndex can't skip any. */
+const nobleMatches = (s: string) => s.matchAll(new RegExp(NOBLE_RE.source, "g"));
 
 export default class ChemNotesPlugin extends Plugin {
 	settings!: ChemSettings;
@@ -242,7 +244,7 @@ export default class ChemNotesPlugin extends Plugin {
 			const pos = view.posAtDOM(mark);
 			const line = view.state.doc.lineAt(pos);
 			const off = pos - line.from;
-			for (const m of line.text.matchAll(NOBLE_RE)) {
+			for (const m of nobleMatches(line.text)) {
 				const i = m.index ?? 0;
 				if (i <= off && off < i + m[0].length) return m[1];
 			}
@@ -272,13 +274,12 @@ export default class ChemNotesPlugin extends Plugin {
 		for (let n = walker.nextNode(); n; n = walker.nextNode()) {
 			const t = n as Text;
 			if (t.parentElement?.closest("code, pre, a, .chem-noble-link")) continue;
-			NOBLE_RE.lastIndex = 0;
-			if (NOBLE_RE.test(t.data)) hits.push(t);
+			if (!nobleMatches(t.data).next().done) hits.push(t);
 		}
 		for (const t of hits) {
 			const frag = createFragment();
 			let last = 0;
-			for (const m of t.data.matchAll(NOBLE_RE)) {
+			for (const m of nobleMatches(t.data)) {
 				const i = m.index ?? 0;
 				frag.append(t.data.slice(last, i));
 				const sym = m[1];
