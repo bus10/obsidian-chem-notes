@@ -60,10 +60,17 @@ const DEFAULTS: ChemSettings = {
 	massPrecision: "standard",
 };
 
-/** Noble-gas core in electron-config shorthand, e.g. the [Ar] in [Ar]3d⁵. */
-const NOBLE_RE = /\[(He|Ne|Ar|Kr|Xe|Rn|Og)\]/g;
-/** Matches in s, with a fresh regex so a shared lastIndex can't skip any. */
-const nobleMatches = (s: string) => s.matchAll(new RegExp(NOBLE_RE.source, "g"));
+/**
+ * Noble-gas core in electron-config shorthand, e.g. the [Ar] in [Ar]3d⁵.
+ * Skips real links such as [[Ar]] and [Ar](url) so they still open normally.
+ */
+const NOBLE_RE = /(^|[^[])\[(He|Ne|Ar|Kr|Xe|Rn|Og)\](?![\]([])/g;
+/** Each [Xx] in s with its position (the regex's leading char excluded). Uses a fresh regex so a shared lastIndex can't skip any. */
+const nobleMatches = (s: string) =>
+	[...s.matchAll(new RegExp(NOBLE_RE.source, "g"))].map((m) => {
+		const from = (m.index ?? 0) + m[1].length;
+		return { from, to: (m.index ?? 0) + m[0].length, symbol: m[2], text: m[0].slice(m[1].length) };
+	});
 
 export default class ChemNotesPlugin extends Plugin {
 	settings!: ChemSettings;
@@ -215,11 +222,15 @@ export default class ChemNotesPlugin extends Plugin {
 	private nobleGasLinks() {
 		const decorator = new MatchDecorator({
 			regexp: NOBLE_RE,
-			decoration: (m) =>
-				Decoration.mark({
-					class: "chem-noble-link",
-					attributes: { "aria-label": `Open ${ELEMENT_BY_SYMBOL[m[1]]?.name ?? m[1]} in the periodic table` },
-				}),
+			decorate: (add, from, to, m) =>
+				add(
+					from + m[1].length,
+					to,
+					Decoration.mark({
+						class: "chem-noble-link",
+						attributes: { "aria-label": `Open ${ELEMENT_BY_SYMBOL[m[2]]?.name ?? m[2]} in the periodic table` },
+					}),
+				),
 		});
 		const marks = ViewPlugin.fromClass(
 			class {
@@ -244,10 +255,7 @@ export default class ChemNotesPlugin extends Plugin {
 			const pos = view.posAtDOM(mark);
 			const line = view.state.doc.lineAt(pos);
 			const off = pos - line.from;
-			for (const m of nobleMatches(line.text)) {
-				const i = m.index ?? 0;
-				if (i <= off && off < i + m[0].length) return m[1];
-			}
+			for (const m of nobleMatches(line.text)) if (m.from <= off && off < m.to) return m.symbol;
 			return null;
 		};
 		const handlers = EditorView.domEventHandlers({
@@ -274,16 +282,15 @@ export default class ChemNotesPlugin extends Plugin {
 		for (let n = walker.nextNode(); n; n = walker.nextNode()) {
 			const t = n as Text;
 			if (t.parentElement?.closest("code, pre, a, .chem-noble-link")) continue;
-			if (!nobleMatches(t.data).next().done) hits.push(t);
+			if (nobleMatches(t.data).length) hits.push(t);
 		}
 		for (const t of hits) {
 			const frag = createFragment();
 			let last = 0;
 			for (const m of nobleMatches(t.data)) {
-				const i = m.index ?? 0;
-				frag.append(t.data.slice(last, i));
-				const sym = m[1];
-				const span = createSpan({ cls: "chem-noble-link", text: m[0] });
+				frag.append(t.data.slice(last, m.from));
+				const sym = m.symbol;
+				const span = createSpan({ cls: "chem-noble-link", text: m.text });
 				span.setAttr("aria-label", `Open ${ELEMENT_BY_SYMBOL[sym]?.name ?? sym} in the periodic table`);
 				span.setAttr("role", "link");
 				span.setAttr("tabindex", "0");
@@ -295,7 +302,7 @@ export default class ChemNotesPlugin extends Plugin {
 					if (ev.key === "Enter") this.openPeriodicTable(sym);
 				});
 				frag.append(span);
-				last = i + m[0].length;
+				last = m.to;
 			}
 			frag.append(t.data.slice(last));
 			t.replaceWith(frag);
