@@ -11,8 +11,10 @@ import {
 	PluginSettingTab,
 	Setting,
 	TFile,
+	editorLivePreviewField,
 } from "obsidian";
-import { EditorView } from "@codemirror/view";
+import { Prec } from "@codemirror/state";
+import { Decoration, DecorationSet, EditorView, MatchDecorator, ViewPlugin, ViewUpdate } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import {
@@ -32,7 +34,7 @@ import {
 	unformatChem,
 } from "./chem";
 import { electronConfig } from "./config";
-import { MassPrecision, setMassPrecision } from "./elements";
+import { ELEMENT_BY_SYMBOL, MassPrecision, setMassPrecision } from "./elements";
 import { ConfigSuggest, InsertActions, NameModal, PeriodicTableModal, SigFigModal, StoichModal } from "./ui";
 import { calculate } from "./units";
 
@@ -58,6 +60,18 @@ const DEFAULTS: ChemSettings = {
 	massPrecision: "standard",
 };
 
+/**
+ * Noble-gas core in electron-config shorthand, e.g. the [Ar] in [Ar]3d⁵.
+ * Skips real links such as [[Ar]] and [Ar](url) so they still open normally.
+ */
+const NOBLE_RE = /(^|[^[])\[(He|Ne|Ar|Kr|Xe|Rn|Og)\](?![\]([])/g;
+/** Each [Xx] in s with its position (the regex's leading char excluded). Uses a fresh regex so a shared lastIndex can't skip any. */
+const nobleMatches = (s: string) =>
+	[...s.matchAll(new RegExp(NOBLE_RE.source, "g"))].map((m) => {
+		const from = (m.index ?? 0) + m[1].length;
+		return { from, to: (m.index ?? 0) + m[0].length, symbol: m[2], text: m[0].slice(m[1].length) };
+	});
+
 export default class ChemNotesPlugin extends Plugin {
 	settings!: ChemSettings;
 	private statusEl: HTMLElement | null = null;
@@ -82,6 +96,9 @@ export default class ChemNotesPlugin extends Plugin {
 
 		// --- Live typing ------------------------------------------------------
 		this.registerEditorExtension(EditorView.inputHandler.of((view, from, to, text) => this.handleInput(view, from, to, text)));
+
+		// --- Noble-gas shorthand: click [Ar] to open argon in the periodic table --
+		this.registerEditorExtension(this.nobleGasLinks());
 
 		// --- Editing commands -------------------------------------------------
 		this.addCommand({
@@ -196,7 +213,100 @@ export default class ChemNotesPlugin extends Plugin {
 			});
 		});
 
+		this.registerMarkdownPostProcessor((el) => this.linkNobleGasesInReadingView(el));
+
 		this.addSettingTab(new ChemSettingTab(this.app, this));
+	}
+
+	/** Editor side: mark [He]…[Og] in configs and open the periodic table on click. */
+	private nobleGasLinks() {
+		const decorator = new MatchDecorator({
+			regexp: NOBLE_RE,
+			decorate: (add, from, to, m) =>
+				add(
+					from + m[1].length,
+					to,
+					Decoration.mark({
+						class: "chem-noble-link",
+						attributes: { "aria-label": `Open ${ELEMENT_BY_SYMBOL[m[2]]?.name ?? m[2]} in the periodic table` },
+					}),
+				),
+		});
+		const marks = ViewPlugin.fromClass(
+			class {
+				decorations: DecorationSet;
+				constructor(view: EditorView) {
+					this.decorations = decorator.createDeco(view);
+				}
+				update(u: ViewUpdate) {
+					this.decorations = decorator.updateDeco(u, this.decorations);
+				}
+			},
+			{ decorations: (v) => v.decorations },
+		);
+		// Find the noble gas under a click, or null. Live Preview opens on a plain
+		// click (like a link); Source mode needs Ctrl/Cmd-click so you can still edit.
+		const symbolAt = (ev: MouseEvent, view: EditorView): string | null => {
+			if (ev.button !== 0 || ev.shiftKey || ev.altKey) return null;
+			const mark = (ev.target as HTMLElement | null)?.closest?.(".chem-noble-link");
+			if (!mark) return null;
+			const livePreview = view.state.field(editorLivePreviewField, false) ?? false;
+			if (!livePreview && !(ev.ctrlKey || ev.metaKey)) return null;
+			const pos = view.posAtDOM(mark);
+			const line = view.state.doc.lineAt(pos);
+			const off = pos - line.from;
+			for (const m of nobleMatches(line.text)) if (m.from <= off && off < m.to) return m.symbol;
+			return null;
+		};
+		const handlers = EditorView.domEventHandlers({
+			mousedown: (ev, view) => {
+				const sym = symbolAt(ev, view);
+				if (!sym) return false;
+				ev.preventDefault();
+				this.openPeriodicTable(sym);
+				return true;
+			},
+			click: (ev, view) => {
+				if (!symbolAt(ev, view)) return false;
+				ev.preventDefault();
+				return true;
+			},
+		});
+		return [marks, Prec.highest(handlers)];
+	}
+
+	/** Reading view: turn [Ar] in rendered text into a clickable element. */
+	private linkNobleGasesInReadingView(root: HTMLElement) {
+		const walker = activeDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		const hits: Text[] = [];
+		for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+			const t = n as Text;
+			if (t.parentElement?.closest("code, pre, a, .chem-noble-link")) continue;
+			if (nobleMatches(t.data).length) hits.push(t);
+		}
+		for (const t of hits) {
+			const frag = createFragment();
+			let last = 0;
+			for (const m of nobleMatches(t.data)) {
+				frag.append(t.data.slice(last, m.from));
+				const sym = m.symbol;
+				const span = createSpan({ cls: "chem-noble-link", text: m.text });
+				span.setAttr("aria-label", `Open ${ELEMENT_BY_SYMBOL[sym]?.name ?? sym} in the periodic table`);
+				span.setAttr("role", "link");
+				span.setAttr("tabindex", "0");
+				span.addEventListener("click", (ev) => {
+					ev.preventDefault();
+					this.openPeriodicTable(sym);
+				});
+				span.addEventListener("keydown", (ev) => {
+					if (ev.key === "Enter") this.openPeriodicTable(sym);
+				});
+				frag.append(span);
+				last = m.to;
+			}
+			frag.append(t.data.slice(last));
+			t.replaceWith(frag);
+		}
 	}
 
 	async saveSettings() {
@@ -376,12 +486,13 @@ export default class ChemNotesPlugin extends Plugin {
 		}
 	}
 
-	openPeriodicTable() {
+	openPeriodicTable(symbol?: string) {
 		const editor = this.app.workspace.activeEditor?.editor ?? null;
 		new PeriodicTableModal(
 			this.app,
 			editor ? (text) => editor.replaceSelection(text) : null,
 			this.settings.configShorthand,
+			symbol,
 		).open();
 	}
 
