@@ -4,6 +4,8 @@ Chemistry notation and calculators for Obsidian, for course notes, lab write-ups
 notebooks. Everything is saved as ordinary Unicode text (H₂SO₄, Fe³⁺, →), so it looks right in
 every view, on mobile, in exports, and when you copy it somewhere else. No LaTeX needed.
 
+![Chem mode formatting equations as you type](docs/screenshots/chem-mode.png)
+
 ## What it does
 
 **Chem mode (live typing).** Toggle it from the "Chem: on/off" status-bar item, the flask icon in the
@@ -22,6 +24,8 @@ It skips code, `$math$` and links. Ctrl/Cmd+Z right after a conversion undoes it
 Note: in chem mode any digit right after a letter becomes a subscript, so "Q1" turns into Q₁.
 Put a space in ("Q 1") or turn chem mode off for that bit.
 
+![The ; symbol menu listing equilibrium constants](docs/screenshots/symbol-menu.png)
+
 **Symbol menu.** Type `;` then a name: `;delta` Δ, `;dH` ΔH°, `;Ksp` Kₛₚ, `;Ka` Kₐ,
 `;eq` ⇌, `;dot` ·, `;deg` °, `;ppt` ↓, `;gas` ↑, `;NA` 6.022 × 10²³ mol⁻¹, `;R`, `;Ratm`,
 `;F`, `;h`, `;c`, `;kB`, `;Vm`, `;Ea`, `;ts` ‡, `;hv` hν, `;ang` Å, `;config`, `;lambda`, `;sigma`, `;pi`... Type just `;` after a space to browse all.
@@ -32,6 +36,8 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
   `4Fe + 3O₂ → 2Fe₂O₃`. Handles states `(aq)`, ions and redox
   (`MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O`), half-reactions with `e-`, hydrates.
   Separate species with ` + ` (spaces around the plus).
+
+![Equations balanced with the Balance equation command](docs/screenshots/balance.png)
 - **Molar mass of selected formula**: shows a breakdown with mass percent, and can insert
   "(M = 98.07 g/mol)". Uses IUPAC standard atomic weights by default; switch to textbook rounding
   (2 decimals, O = 16.00) in settings if your course's periodic table uses it.
@@ -46,6 +52,8 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
   the command. Type the grams or moles you have; it balances the equation, converts to moles,
   finds the limiting reactant, theoretical yield and leftover excess, and rounds to the sig figs
   of your inputs. "Insert into note" drops a summary table below the line.
+
+  ![Stoichiometry helper finding the limiting reactant and theoretical yield](docs/screenshots/stoichiometry.png)
 - **Electron configurations**: type `;config Fe` and pick `[Ar]4s²3d⁶` or the full
   `1s²2s²2p⁶3s²3p⁶4s²3d⁶`. Works for ions too: `;config Fe3+` gives `[Ar]3d⁵` (4s electrons
   leave first), `;config O2-`, `;config Cu+`. Handles exceptions like Cr and Cu. There's also a
@@ -60,6 +68,8 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
   (SO₄²⁻ sulfate ion), elements and common names like ammonia and methane. Older names such as
   ferric sulfate are shown too and accepted as input. "Insert" replaces the selection; "Insert both"
   keeps it and adds the other form in brackets.
+
+  ![Formula and name converter](docs/screenshots/formula-name.png)
 - **Units & significant figures**: one box for three jobs:
   - a number tells you its sig figs: `0.00250` has 3, `1500` has 2 (and it tells you why)
   - a calculation is rounded by the sig-fig rules: `12.0 * 3.456 / 2.1` = 20., `25.0 + 3.14159`
@@ -73,13 +83,19 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
 
   "Insert answer" puts in the result; "Insert with working" adds "25.0 mL = 0.0250 L". There's
   also a quick "Count significant figures in selection" command.
+
+  ![Units and significant figures calculator](docs/screenshots/sig-figs.png)
 - **Periodic table**: the table icon in the ribbon or the "Open periodic table" command. Search by
   name, symbol or number; click an element to see molar mass, electronegativity, common charges and
   electron configuration, and insert any of them. Double-click inserts the symbol.
 
+![Periodic table pop-up with iron selected](docs/screenshots/periodic-table.png)
+
 **Rendering.** A ```` ```chem ```` code block shows plain-text lines formatted, and inline code
 like `` `ce: CuSO4*5H2O` `` renders as CuSO₄·5H₂O in Live Preview and reading view. Handy if you want the
 source to stay searchable as "H2O".
+
+![A chem block and inline ce: code rendered in reading view](docs/screenshots/chem-block.png)
 
 ## Settings
 
