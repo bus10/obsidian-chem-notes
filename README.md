@@ -135,10 +135,12 @@ windows), and then it copies just that result.
 ```
 npm install
 npm run build      # builds main.js
-npm test           # formatter, live typing, balancer, naming, sig-fig and unit tests
+npm test           # example tests, then property-based tests (fast-check)
 npm run lint       # Obsidian's ESLint and CSS rules (what the community directory checks); warnings fail
 npm run check-versions  # manifest.json, package.json, package-lock.json and versions.json agree
 ```
+
+The property tests in `test/properties.ts` check rules that hold for every input (balanced equations conserve atoms and charge in lowest terms, rounding is idempotent, conversions round-trip, the limiting reactant runs out first) on a few thousand random cases. A failure prints the shrunk counterexample and its seed; replay it with `FC_SEED=<seed> npm run test:props`, or search longer with `FC_RUNS=20000 npm run test:props`. fast-check is a dev dependency and isn't bundled into `main.js`.
 
 ### Releasing
 
