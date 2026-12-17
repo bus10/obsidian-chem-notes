@@ -239,8 +239,9 @@ export class PeriodicTableModal extends Modal {
 
 		const grid = this.contentEl.createDiv({ cls: "chem-ptable" });
 		for (const el of ELEMENTS) {
-			const cell = grid.createDiv({ cls: `chem-pt-cell chem-cat-${el.category}` });
-			cell.setCssProps({ "grid-row": String(el.row), "grid-column": String(el.col) });
+			const cell = grid.createDiv({ cls: `chem-pt-cell chem-pt-element chem-cat-${el.category}` });
+			// Position via custom properties; styles.css places .chem-pt-element with them.
+			cell.setCssProps({ "--chem-pt-row": String(el.row), "--chem-pt-col": String(el.col) });
 			cell.setAttr("aria-label", `${el.name} (${el.z})`);
 			cell.setAttr("tabindex", "0");
 			cell.createDiv({ cls: "chem-pt-z", text: String(el.z) });

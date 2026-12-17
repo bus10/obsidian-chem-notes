@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Periodic table cells are positioned with CSS custom properties instead of inline styles (community directory review fix).
+- The clickable `[Ar]` core in electron configurations uses a dotted bottom border instead of a dotted underline, which older Obsidian versions don't fully support.
+
 ## 0.4.0
 
 First public release.
