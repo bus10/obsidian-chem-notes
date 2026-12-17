@@ -1,7 +1,7 @@
 {
 	"id": "chem-notes",
 	"name": "Chem Notes",
-	"version": "0.4.2",
+	"version": "0.4.3",
 	"minAppVersion": "1.5.0",
 	"description": "Write chemistry with live subscripts, charges and reaction arrows. Balance equations, convert between formulas and names, and work out molar mass, stoichiometry, units, sig figs and electron configurations.",
 	"author": "bus10",

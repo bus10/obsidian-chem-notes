@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.3
+
+- Equations with fractional hydrates such as `CaSO4*0.5H2O` now balance.
+- Significant-figure rounding is exact for half steps (1.005 to 3 sig figs gives 1.01), and answers with ambiguous trailing zeros use scientific notation (1200 to 2 sig figs gives 1.2 × 10³).
+- Temperature conversions keep every decimal place of the reading (25.000 °C gives 298.150 K) and no longer lose precision near 0 °C.
+- The stoichiometry helper reports no limiting reactant, and nothing left over, when reactants are in exact proportion.
+- The stoichiometry helper shows an error instead of ignoring input when you enter both reactant and product amounts, or more than one product.
+- Formulas with invalid atom counts (like `H0`) and malformed amounts are rejected with an error.
+
 ## 0.4.2
 
 - Chem Notes settings now show up in Obsidian's settings search (Obsidian 1.13 and later). Older versions show the same settings page as before.
