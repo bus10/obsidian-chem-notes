@@ -263,4 +263,4 @@ eq("bad dims", calc("25 mL to g").startsWith("ERR"), true);
 eq("needs formula", calc("5.00 g to mol").includes("formula"), true);
 eq("convert line", calculate("25.0 mL to L").line, "25.0 mL = 0.0250 L");
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
-(globalThis as any).process.exit(fail ? 1 : 0);
+(globalThis as unknown as { process: { exit(code: number): never } }).process.exit(fail ? 1 : 0);

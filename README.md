@@ -88,10 +88,14 @@ source to stay searchable as "H2O".
 - Molar mass decimal places
 - Noble-gas shorthand for electron configurations
 
-## Install (manual, before it's in the community store)
+## Install
+
+Once Chem Notes is in the community directory: Settings → Community plugins → Browse, search
+for **Chem Notes**, then Install and Enable.
+
+### Manual install
 
 Download `main.js`, `manifest.json` and `styles.css` from the latest [release](https://github.com/bus10/obsidian-chem-notes/releases), or build them with `npm run build`.
-
 
 1. In your vault folder, open `.obsidian/plugins/` (show hidden files; create `plugins` if missing).
 2. Make a folder called `chem-notes` and copy `main.js`, `manifest.json` and `styles.css` into it.
@@ -100,10 +104,29 @@ Download `main.js`, `manifest.json` and `styles.css` from the latest [release](h
 
 Works on desktop and mobile (copy the same folder into the vault on your phone, or sync it).
 
+## Privacy
+
+Chem Notes works entirely offline. It makes no network requests, collects no telemetry, needs no
+account, and only touches the note you're editing. All element data is bundled with the plugin.
+
 ## Develop
 
 ```
 npm install
 npm run build      # builds main.js
 npm test           # formatter, live typing, balancer, naming, sig-fig and unit tests
+npm run lint       # Obsidian's ESLint rules (the same ones the community directory scans for)
 ```
+
+### Releasing
+
+1. Add a `## x.y.z` section to `CHANGELOG.md`.
+2. `npm version patch` (or `minor` / `major`). This updates `package.json`, `manifest.json` and
+   `versions.json`, commits, and creates the tag `x.y.z`.
+3. `git push --follow-tags`. The release workflow checks the tag matches `manifest.json`, lints,
+   tests, builds, attests the files, and creates a draft GitHub release with `main.js`,
+   `manifest.json` and `styles.css`. Review it and select **Publish release**.
+
+## License
+
+[MIT](LICENSE)

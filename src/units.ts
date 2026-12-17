@@ -452,24 +452,24 @@ function convert(text: string): CalcResult {
 	let note = "";
 	let answer: string;
 
-	if (from!.temp && to.temp && (from!.temp !== "K" || to.temp !== "K")) {
+	if (from.temp && to.temp && (from.temp !== "K" || to.temp !== "K")) {
 		const toK = (v: number, u: string) => (u === "°C" ? v + 273.15 : u === "°F" ? (v - 32) * (5 / 9) + 273.15 : v);
 		const fromK = (v: number, u: string) => (u === "°C" ? v - 273.15 : u === "°F" ? (v - 273.15) * (9 / 5) + 32 : v);
-		result = fromK(toK(x, from!.temp), to.temp);
+		result = fromK(toK(x, from.temp), to.temp);
 		// The offset is exact: keep the decimal places of the reading (273.15 limits it to hundredths).
 		const cOrK = (u: string) => u === "°C" || u === "K";
-		const lsd = cOrK(from!.temp) && cOrK(to.temp) ? Math.max(value.lsd, -2) : value.lsd;
+		const lsd = cOrK(from.temp) && cOrK(to.temp) ? Math.max(value.lsd, -2) : value.lsd;
 		answer = roundPlace(result, lsd);
 		sf = Math.max(1, mag(result) - lsd + 1);
 		note = "Temperature scales are offset from each other, so the answer keeps the decimal places of the measurement, not its sig figs.";
 	} else {
-		let si = x * from!.f;
-		const diff = from!.d.map((v, i) => v - to.d[i]) as Dims;
-		if (!sameDims(from!.d, to.d)) {
+		let si = x * from.f;
+		const diff = from.d.map((v, i) => v - to.d[i]) as Dims;
+		if (!sameDims(from.d, to.d)) {
 			const k = diff[1];
 			const massMole = k !== 0 && diff[4] === -k && diff.every((v, i) => i === 1 || i === 4 || v === 0);
 			if (!massMole)
-				throw new ChemError(`Can't convert ${describeDims(from!.d)} (${fromText}) to ${describeDims(to.d)} (${toUnitText})`);
+				throw new ChemError(`Can't convert ${describeDims(from.d)} (${fromText}) to ${describeDims(to.d)} (${toUnitText})`);
 			if (!formula) throw new ChemError(`To go between grams and moles, add a formula: "${left} NaCl to ${toUnitText}"`);
 			const mm = molarMass(formula);
 			const kgPerMol = mm.total / 1000;

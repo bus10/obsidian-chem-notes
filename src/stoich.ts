@@ -81,7 +81,7 @@ export function stoichiometry(equation: string, given: Record<number, Amount>): 
 	const n = bal.species.length;
 	const masses = bal.species.map(speciesMass);
 
-	const givenMol: (number | null)[] = Array(n).fill(null);
+	const givenMol: (number | null)[] = Array.from({ length: n }, () => null);
 	let sf = Infinity;
 	for (const [k, a] of Object.entries(given)) {
 		const i = Number(k);
@@ -118,7 +118,7 @@ export function stoichiometry(equation: string, given: Record<number, Amount>): 
 		const isReactant = i < bal.reactantCount;
 		const changeMol = extent * bal.coefficients[i];
 		const m = masses[i];
-		const leftoverMol = isReactant && givenMol[i] !== null ? Math.max(0, (givenMol[i] as number) - changeMol) : null;
+		const leftoverMol = isReactant && givenMol[i] !== null ? Math.max(0, (givenMol[i]) - changeMol) : null;
 		return {
 			label: formatChem(sp.raw),
 			coefficient: bal.coefficients[i],
