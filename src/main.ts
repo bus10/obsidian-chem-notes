@@ -396,7 +396,7 @@ export default class ChemNotesPlugin extends Plugin {
 
 	refreshStatus() {
 		if (!this.statusEl) return;
-		this.statusEl.setText(this.settings.chemMode ? "⚗ Chem: on" : "⚗ Chem: off");
+		this.statusEl.setText(this.settings.chemMode ? "Chem: on" : "Chem: off");
 		this.statusEl.toggleClass("is-active", this.settings.chemMode);
 	}
 

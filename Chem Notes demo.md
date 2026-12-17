@@ -1,6 +1,6 @@
 # Chem Notes demo
 
-Try these with chem mode on (⚗ in the status bar):
+Try these with chem mode on ("Chem: on" in the status bar):
 
 - Type: 2H2 + O2 -> 2H2O
 - Type: Fe^3+ + 3OH^- -> Fe(OH)3

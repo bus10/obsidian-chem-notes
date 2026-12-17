@@ -161,7 +161,7 @@ export class StoichModal extends Modal {
 			["Substance", "Moles", "Grams", "Left over"].forEach((x) => h.createEl("th", { text: x }));
 			for (const row of r.rows) {
 				const tr = t.createEl("tr");
-				tr.createEl("td", { text: row.label + (row.limiting ? " ★" : "") });
+				tr.createEl("td", { text: row.label + (row.limiting ? " (limiting)" : "") });
 				tr.createEl("td", { text: `${row.isReactant ? "−" : "+"}${f(row.changeMol)}` });
 				tr.createEl("td", { text: row.changeG === null ? "–" : `${row.isReactant ? "−" : "+"}${f(row.changeG)}` });
 				tr.createEl("td", { text: row.leftoverG === null ? "" : `${f(row.leftoverG)} g` });
