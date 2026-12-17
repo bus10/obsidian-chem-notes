@@ -79,7 +79,7 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
   electron configuration, and insert any of them. Double-click inserts the symbol.
 
 **Rendering.** A ```` ```chem ```` code block shows plain-text lines formatted, and inline code
-like `` `ce: CuSO4*5H2O` `` renders as CuSO₄·5H₂O in reading view. Handy if you want the
+like `` `ce: CuSO4*5H2O` `` renders as CuSO₄·5H₂O in Live Preview and reading view. Handy if you want the
 source to stay searchable as "H2O".
 
 ## Settings

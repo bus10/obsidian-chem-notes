@@ -13,8 +13,8 @@ import {
 	TFile,
 	editorLivePreviewField,
 } from "obsidian";
-import { Prec } from "@codemirror/state";
-import { Decoration, DecorationSet, EditorView, MatchDecorator, ViewPlugin, ViewUpdate } from "@codemirror/view";
+import { Prec, RangeSetBuilder } from "@codemirror/state";
+import { Decoration, DecorationSet, EditorView, MatchDecorator, ViewPlugin, ViewUpdate, WidgetType } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import {
@@ -24,6 +24,7 @@ import {
 	balance,
 	formatChem,
 	fromSub,
+	inlineChemBody,
 	fromSup,
 	isSubChar,
 	isSupChar,
@@ -71,6 +72,72 @@ const nobleMatches = (s: string) =>
 		const from = (m.index ?? 0) + m[1].length;
 		return { from, to: (m.index ?? 0) + m[0].length, symbol: m[2], text: m[0].slice(m[1].length) };
 	});
+
+/** Fence names that render as a chem block. */
+const CHEM_FENCE_LANGS = ["chem", "Chem", "CHEM"];
+
+class InlineChemWidget extends WidgetType {
+	constructor(readonly text: string) {
+		super();
+	}
+	eq(other: InlineChemWidget) {
+		return other.text === this.text;
+	}
+	toDOM() {
+		return createSpan({ cls: "chem-inline", text: this.text });
+	}
+	ignoreEvent() {
+		return false;
+	}
+}
+
+/** Live Preview: show `ce: ...` inline code formatted, raw again when the cursor is in it. */
+function inlineChemLivePreview() {
+	const build = (view: EditorView): DecorationSet => {
+		const builder = new RangeSetBuilder<Decoration>();
+		if (!view.state.field(editorLivePreviewField, false)) return builder.finish();
+		const tree = syntaxTree(view.state);
+		const sel = view.state.selection.ranges;
+		for (const { from, to } of view.visibleRanges) {
+			tree.iterate({
+				from,
+				to,
+				enter: (node) => {
+					if (node.name !== "inline-code") return;
+					const body = inlineChemBody(view.state.doc.sliceString(node.from, node.to));
+					if (body === null) return;
+					const open = tree.resolveInner(node.from, -1);
+					const close = tree.resolveInner(node.to, 1);
+					if (!/formatting-code/.test(open.name) || !/formatting-code/.test(close.name)) return;
+					const start = open.from;
+					const end = close.to;
+					if (sel.some((r) => r.from <= end && r.to >= start)) return;
+					builder.add(start, end, Decoration.replace({ widget: new InlineChemWidget(formatChem(body)) }));
+				},
+			});
+		}
+		return builder.finish();
+	};
+	return ViewPlugin.fromClass(
+		class {
+			decorations: DecorationSet;
+			constructor(view: EditorView) {
+				this.decorations = build(view);
+			}
+			update(u: ViewUpdate) {
+				if (
+					u.docChanged ||
+					u.viewportChanged ||
+					u.selectionSet ||
+					syntaxTree(u.startState) !== syntaxTree(u.state) ||
+					u.startState.field(editorLivePreviewField, false) !== u.state.field(editorLivePreviewField, false)
+				)
+					this.decorations = build(u.view);
+			}
+		},
+		{ decorations: (v) => v.decorations },
+	);
+}
 
 export default class ChemNotesPlugin extends Plugin {
 	settings!: ChemSettings;
@@ -197,21 +264,28 @@ export default class ChemNotesPlugin extends Plugin {
 		});
 
 		// --- Rendering: ```chem blocks and `ce: ...` inline code ----------------
-		this.registerMarkdownCodeBlockProcessor("chem", (source, el) => {
-			const box = el.createDiv({ cls: "chem-block" });
-			for (const line of source.replace(/\n$/, "").split("\n")) {
-				box.createDiv({ cls: "chem-line", text: formatChem(line) || " " });
-			}
-		});
+		// Obsidian matches the fence language case-sensitively, so ```Chem would
+		// otherwise fall through to a plain grey code box.
+		for (const lang of CHEM_FENCE_LANGS) {
+			this.registerMarkdownCodeBlockProcessor(lang, (source, el) => {
+				const box = el.createDiv({ cls: "chem-block" });
+				for (const line of source.replace(/\r/g, "").replace(/\n$/, "").split("\n")) {
+					box.createDiv({ cls: "chem-line", text: formatChem(line) || "\u00a0" });
+				}
+			});
+		}
+		// Reading view
 		this.registerMarkdownPostProcessor((el) => {
 			el.querySelectorAll("code").forEach((code) => {
 				if (code.parentElement?.tagName === "PRE") return;
-				const m = /^ce[:\s]\s*(.*)$/s.exec(code.textContent ?? "");
-				if (!m) return;
-				const span = createSpan({ cls: "chem-inline", text: formatChem(m[1]) });
+				const body = inlineChemBody(code.textContent ?? "");
+				if (body === null) return;
+				const span = createSpan({ cls: "chem-inline", text: formatChem(body) });
 				code.replaceWith(span);
 			});
 		});
+		// Live Preview (post-processors only run in Reading view)
+		this.registerEditorExtension(inlineChemLivePreview());
 
 		this.registerMarkdownPostProcessor((el) => this.linkNobleGasesInReadingView(el));
 
