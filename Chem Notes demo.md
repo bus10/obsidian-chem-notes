@@ -26,6 +26,8 @@ CuSO4*5H2O and Ca3(PO4)2
 - copper(II) sulfate pentahydrate
 - dinitrogen pentoxide
 - HClO4
+- Fe3O4 (mixed oxidation states)
+- KO2 (superoxide)
 
 ## Units and sig figs (select one, run "Units & significant figures calculator")
 
@@ -38,6 +40,36 @@ CuSO4*5H2O and Ca3(PO4)2
 ## Electron configurations
 
 Type ;config Fe then ;config Fe3+ then ;config Cu
+
+## Calculation blocks
+
+```chem
+2H2 + O2 -> 2H2O
+H2 = 4.00 g
+O2 = 16.0 g
+actual H2O = 15.2 g
+```
+
+```chem
+Al + O2 -> Al2O3
+Al = 10.0 g
+O2 = 10.0 g
+```
+
+Work backwards from a product:
+
+```chem
+N2 + H2 -> NH3
+NH3 = 2.00 mol
+```
+
+Bare charges are read as ions (Fe2+ is Fe²⁺):
+
+```chem
+Fe2+ + Ce4+ -> Fe3+ + Ce3+
+Fe2+ = 0.100 mol
+Ce4+ = 0.0500 mol
+```
 
 ## Rendered blocks
 

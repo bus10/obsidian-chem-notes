@@ -5,6 +5,7 @@ import * as fc from "fast-check";
 import { balance, formatChem, liveConvert, parseSpecies, ChemError, Species } from "../src/chem";
 import { formatSig, parseNumber, sigFigs, stoichiometry, Amount } from "../src/stoich";
 import { calculate } from "../src/units";
+import { splitLines, stoichBlock } from "../src/calcblock";
 
 const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
 const seed = env.FC_SEED ? Number(env.FC_SEED) : undefined;
@@ -588,6 +589,32 @@ prop(
 		check(fwd.limiting === null, `${eqn}: ${fwd.limiting} limiting after working back`);
 	}),
 	500,
+);
+
+// ---------------------------------------------------------------------------
+// Calculation blocks
+// ---------------------------------------------------------------------------
+
+const UNIT_SCALE: [string, number, "g" | "mol"][] = [["g", 1, "g"], ["mg", 1e3, "g"], ["kg", 1e-3, "g"], ["mol", 1, "mol"], ["mmol", 1e3, "mol"]];
+prop(
+	"blocks: a block gives the same answer as the stoichiometry helper, whatever units the amounts are in",
+	fc.property(stoichCase, fc.array(fc.constantFrom(...UNIT_SCALE), { minLength: 4, maxLength: 4 }), ({ eqn, amounts, unit }, units) => {
+		const b = balance(eqn);
+		const given: Record<number, Amount> = {};
+		const lines = [eqn];
+		amounts.forEach((value, i) => {
+			given[i] = { value, unit };
+			const [name, scale, kindOf] = units[i];
+			// Express the same amount in another unit of the same kind.
+			const [u, k] = kindOf === unit ? [name, scale] : [unit, 1];
+			lines.push(`${b.species[i].raw} = ${(Number(value) * k).toPrecision(15)} ${u}`);
+		});
+		const want = stoichiometry(eqn, given);
+		const { result, issues } = stoichBlock.run(splitLines(lines.join("\n")));
+		check(result !== null, `${lines.join(" | ")}: ${issues.map((x) => x.message).join("; ")}`);
+		check(result!.limiting === want.limiting, `${lines.join(" | ")}: limiting ${result!.limiting} vs ${want.limiting}`);
+		result!.rows.forEach((row, i) => check(close(row.changeMol, want.rows[i].changeMol, 1e-9), `${row.label}: ${row.changeMol} vs ${want.rows[i].changeMol}`));
+	}),
 );
 
 async function main(): Promise<number> {

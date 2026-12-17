@@ -1,4 +1,6 @@
 import { electronConfig } from "../src/config";
+import { detectBlockType, splitLines, stoichBlock, stoichBlockMarkdown } from "../src/calcblock";
+import { explanationMarkdown, guard } from "../src/steps";
 import { formulaToName, nameToFormula, convertName, UnsupportedNameError } from "../src/naming";
 import { calculate, roundSig } from "../src/units";
 import { stoichiometry, sigFigs, formatSig, stoichMarkdown } from "../src/stoich";
@@ -369,6 +371,51 @@ eq("empty hydrate part rejected", errs(() => parseSpecies("CuSO4*")), true);
 eq("zero hydrate rejected", errs(() => parseSpecies("CuSO4*0H2O")), true);
 eq("lowercase symbol rejected", errs(() => parseSpecies("h2o")), true);
 eq("balance rejects decimal coefficient", errs(() => balance("2.5H2 + O2 -> H2O")), true);
+
+
+// ---------------------------------------------------------------------------
+// Calculation blocks
+// ---------------------------------------------------------------------------
+setMassPrecision("standard");
+const block = (src: string) => stoichBlock.run(splitLines(src));
+const kind = (src: string) => detectBlockType(src)?.id ?? "plain";
+eq("plain reaction block stays plain", kind("2H2 + O2 -> 2H2O"), "plain");
+eq("plain formulas stay plain", kind("H2SO4\nFe^3+ + 3OH- -> Fe(OH)3"), "plain");
+eq("energy line alone stays plain", kind("2H2 + O2 -> 2H2O\nΔH = 571.6 kJ"), "plain");
+eq("amount without reaction stays plain", kind("H2 = 5 g"), "plain");
+eq("reaction + amount is a calculation", kind("2H2 + O2 -> 2H2O\nH2 = 5 g"), "stoichiometry");
+const b1 = block("2H2 + O2 -> 2H2O\nH2 = 4.00 g\nO2 = 16.0 g\nactual H2O = 15.2 g");
+eq("block limiting", b1.result?.limiting, "O₂");
+eq("block excess", b1.result?.excess, ["H₂"]);
+eq("block yield", formatSig(b1.result!.rows[2].changeG!, 3), "18.0");
+eq("block leftover", formatSig(b1.result!.rows[0].leftoverG!, 3), "1.98");
+eq("block percent yield", formatSig(b1.result!.percentYield!.percent, 3), "84.4");
+eq("block sig figs", b1.result?.sigFigs, 3);
+eq("block no issues", b1.issues, []);
+eq("block answers", b1.result?.explanation.answers, ["Limiting reactant: O₂", "Theoretical yield of H₂O: 18.0 g (1.00 mol)", "H₂ left over: 1.98 g", "Percent yield: 84.4%"]);
+eq("block coefficients as typed are fine", b1.result?.coefficientsAdded, false);
+const b2 = block("2H2 + 2O2 -> 2H2O\nH2 = 2.00 g\nO2 = 2.00 g");
+eq("unbalanced typed coefficients warn", b2.issues.some((x) => x.level === "warning" && x.message.includes("isn't balanced as written")), true);
+eq("no coefficients typed: no warning", block("H2 + O2 -> H2O\nH2 = 2.00 g").issues, []);
+const b3 = block("Al + O2 -> Al2O3\nAl = 500. mg\nO2 = 10.0 mmol");
+eq("block mg and mmol", [b3.result?.limiting, formatSig(b3.result!.rows[2].changeG!, 3)], ["O₂", "0.680"]);
+const b4 = block("N2 + H2 -> NH3\nNH3 = 2.00 mol");
+eq("block works back from a product", b4.result?.explanation.answers.slice(0, 2), ["N₂ needed: 28.0 g (1.00 mol)", "H₂ needed: 6.05 g (3.00 mol)"]);
+const b5 = block("Fe2+ + Ce4+ -> Fe3+ + Ce3+\nFe2+ = 0.100 mol\nCe4+ = 0.0500 mol");
+eq("block with bare-charge ions", [b5.result?.limiting, b5.result?.rows[0].molarMass], ["Ce⁴⁺", 55.845]);
+eq("block exact proportions", block("2H2 + O2 -> 2H2O\nH2 = 2.016 g\nO2 = 15.999 g").result?.limiting, null);
+eq("block species not in equation", block("H2 + O2 -> H2O\nCO2 = 4 g").issues[0], { line: 1, message: "CO₂ isn't in the equation", level: "error" });
+eq("block bad unit is ignored with a warning", block("H2 + O2 -> H2O\nH2 = 4 g\nT = 25 °C").issues.map((x) => x.level), ["warning"]);
+eq("block zero amount", block("H2 + O2 -> H2O\nH2 = 0 g").result, null);
+eq("block actual yield on a reactant", block("H2 + O2 -> H2O\nH2 = 4 g\nactual H2 = 1 g").issues[0].message, "An actual yield is for a product");
+eq("block duplicate amount", block("H2 + O2 -> H2O\nH2 = 4 g\nH2 = 5 g").issues[0].message, "H₂ has more than one amount");
+eq("block unbalanceable", block("H2O -> NaCl\nH2O = 4 g").result, null);
+eq("block over 100% warns", block("H2 + O2 -> H2O\nH2 = 1.00 g\nO2 = 10.0 g\nactual H2O = 9.5 g").issues.some((x) => x.message.startsWith("The actual yield is more")), true);
+eq("block unicode input", block("2H₂ + O₂ → 2H₂O\nH₂ = 4.00 g").result?.rows[2].changeMol.toFixed(4), "1.9841");
+eq("block sci notation amount", block("H2 + O2 -> H2O\nH2 = 1.5 × 10^-2 mol").result?.rows[2].changeMol, 0.015);
+eq("block markdown has table and steps", ((m: string) => m.includes("| H₂ (limiting) |") || m.includes("**1. Balance the equation**"))(stoichBlockMarkdown(b1.result!)), true);
+eq("explanation markdown", explanationMarkdown({ given: ["a"], steps: [{ title: "T", formula: "f", work: ["w"] }], answers: ["x"] }), "**Given**\n\n- a\n\n**1. T**\n\n- f\n- w\n\n**Answer**\n\n- x");
+eq("guard digits", [guard(2.4801587, 1), guard(0.0123456, 3), guard(1234567, 3)], ["2.48", "0.012346", "1.2346 × 10⁶"]);
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 (globalThis as unknown as { process: { exit(code: number): never } }).process.exit(fail ? 1 : 0);

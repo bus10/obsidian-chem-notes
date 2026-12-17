@@ -4,6 +4,8 @@
 
 Planned as 0.4.4. Rename this heading to the version when releasing.
 
+- New: calculation blocks. A ```` ```chem ```` block with a reaction and amounts (`H2 = 4.00 g`, `O2 = 16.0 g`, optionally `actual H2O = 15.2 g`) shows the balanced equation, molar masses, moles, limiting reactant, excess left over, theoretical and percent yield, worked steps with the sig-fig reasoning, and a copy-as-Markdown button. Works in Reading view and Live Preview, recalculates as you edit, and leaves the note text alone. Blocks without amounts render as before. Can be turned off in settings.
+
 - Charges written without `^` are read the way they're meant: `Fe2+` is Fe²⁺ (55.845 g/mol, not Fe₂⁺), `SO42-` is SO₄²⁻ and `Hg22+` is Hg₂²⁺. Molecular ions such as `NH4+`, `NO3-`, `O2+` and `I3-` keep their subscripts. Balancing, molar mass, stoichiometry, naming, formatting and live typing all read charges this way.
 - Genuinely ambiguous charges, such as `O2-` (oxide or superoxide) and `N3-` (nitride or azide), are read as the single-atom ion, with a note that shows how to write the other one.
 - Live typing: `Fe2` then `+` gives Fe²⁺. Typing an arrow straight after a formula, as in `O2->`, still gives O₂→.
