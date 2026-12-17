@@ -11,5 +11,5 @@ First public release.
 - **Molar mass** with a mass-percent breakdown (IUPAC or textbook atomic masses).
 - **Stoichiometry helper:** limiting reactant, theoretical yield and leftover excess, rounded to your sig figs.
 - **Units & significant figures calculator:** counts sig figs, rounds calculations by the sig-fig rules and converts units.
-- **Periodic table** pop-up with molar mass, electronegativity, common charges and electron configurations.
+- **Periodic table** pop-up with molar mass, electronegativity, common charges and electron configurations. Clicking the `[Ar]` in an electron configuration opens argon in the table instead of trying to follow a link.
 - `chem` code blocks and `` `ce: ...` `` inline code render as formatted chemistry in reading view.
