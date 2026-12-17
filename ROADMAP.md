@@ -1,0 +1,132 @@
+# Roadmap
+
+How Chem Notes is planned to grow. The guiding rules are the same as for the code: scientific correctness first, offline and lightweight, Unicode output, chemistry logic kept apart from UI code, and every feature covered by tests.
+
+Versions stay on 0.4.x until 0.4.9, then move to 0.5.0. The version numbers below are targets, not promises.
+
+## Status key
+
+- **Done**: merged, or committed and waiting for release
+- **Next**: being worked on now
+- **Planned**: agreed, not started
+- **Later**: worth doing once the earlier work is stable
+- **Not planned**: considered and left out, with the reason
+
+## 0.4.4: Scientific accuracy and validation (Done, not yet released)
+
+Every item from the independent review was checked against the code before anything changed.
+
+| Finding | Confirmed? | What changed |
+|---|---|---|
+| `Fe2+` read as Fe₂⁺ (111.69 g/mol) | Yes | Bare charges are read by one shared rule. `Fe2+` → Fe²⁺, `SO42-` → SO₄²⁻, `Hg22+` → Hg₂²⁺, `CO3 2-` → CO₃²⁻. `NH4+`, `NO3-`, `O2+`, `H2+` and `I3-` keep their subscripts. |
+| Same ambiguity in redox balancing | Yes | Balancing uses the same parser, so `Fe2+ + Ce4+ -> Fe3+ + Ce3+` now balances as written. |
+| Inconsistent across tools | Yes | Parsing, formatting, live typing and naming all use the same rule. A property test checks that they agree. |
+| `Fe3O4` "charges don't balance" | Yes | Mixed oxidation states: iron(II,III), lead(II,IV), manganese(II,III) and cobalt(II,III) oxide, in both directions. |
+| `KO2` "charges don't balance" | Yes | Alkali-metal superoxides are supported in both directions. |
+| Unsupported vs. invalid formulas | Yes | Invalid formulas say why they're invalid. A valid formula the converter can't name is shown in grey, not as an error. |
+| `H2()O` accepted as water | Yes | Empty brackets, counts of 0, malformed charges, a charge of 0 or above 12, bare decimals, wrong electron charges, nesting deeper than 8 brackets and counts above 10⁹ are rejected with an explanation. |
+| Deprecated ESLint | Yes, but blocked | ESLint 9 is end-of-life. `eslint-plugin-obsidianmd` 0.6.0 (the same rules the community directory uses) depends on `@microsoft/eslint-plugin-sdl` and `eslint-plugin-import`, which only allow ESLint 9. Forcing ESLint 10 with `--legacy-peer-deps` would lint differently from the directory's scanner. Upgrade once `eslint-plugin-obsidianmd` supports ESLint 10. |
+
+Some ambiguity can't be resolved automatically. `O2-` could be oxide (O²⁻) or superoxide (O₂⁻), and `N3-` could be nitride or azide. Chem Notes reads these as the single-atom ion, because that's what general-chemistry notes usually mean, and shows a note explaining how to write the other ion (`O2^-`, `N3^-`). Writing charges with `^` is always unambiguous.
+
+Audit results with no change needed:
+
+- Atomic weights match the IUPAC abridged values.
+- Sig-fig rules match standard general-chemistry conventions: × and ÷ use sig figs, + and − use decimal places, log keeps mantissa digits equal to sig figs, and antilog does the reverse.
+- Rounding is exact at half steps.
+- Unit factors are exact SI definitions where those exist, and the temperature offsets are exact.
+- The constants in the symbol menu are correct to the digits shown. `Kw` now says "at 25 °C".
+- Property-based tests (fast-check) ran thousands of random cases for balancing, rounding, conversions and stoichiometry and found no failures.
+- No leaked listeners or timers. DOM listeners live on elements that are discarded with their modal or view.
+
+## 0.4.5: Interactive chemistry blocks (Next)
+
+Write a reaction and what you have, and the block shows the whole calculation:
+
+````
+```chem
+2H2 + O2 -> 2H2O
+H2 = 5 g
+O2 = 32 g
+actual H2O = 30.1 g
+```
+````
+
+- **Shows:** the balanced equation, molar masses, the given amounts and their mole conversions, the limiting reactant, excess left over, theoretical yield, percent yield when an actual yield is given, expandable step-by-step working, and a copy-as-Markdown button.
+- **Errors:** they appear inline, under the line that caused them.
+- **Existing blocks:** a block with no `=` amount lines renders exactly as before, so existing notes don't change.
+- **Where it works:** Reading view, Live Preview, light and dark themes, and mobile. The block recalculates whenever its text changes, and the note's Markdown is never rewritten.
+- **Code layout:** blocks are dispatched through a small registry of block types. Each type has a pure parse-and-calculate step and a renderer, so new kinds of block (dilution, ICE, gas laws) plug in without touching the others.
+
+### Step-by-step explanations (starts in 0.4.5, grows in each release)
+
+A small, UI-free model of a worked calculation: given values, formula, substitution, intermediate results kept at full precision, the rounded answer, and the sig-fig reasoning. It renders to the panel and to Markdown. The chemistry blocks use it first, then the stoichiometry modal and the units calculator.
+
+## 0.4.6: Solutions and gases (Planned)
+
+- **Dilution:** M₁V₁ = M₂V₂, solving for any one unknown, with units converted automatically.
+- **Concentration:** molarity, molality (needs the solvent mass, never assumed), mass %, volume %, and ppm/ppb. For dilute aqueous solutions, ppm by mass is approximately mg/L, and that assumption will be stated.
+- **Solution preparation:** "make 250.0 mL of 0.100 M NaCl" gives the mass to weigh out.
+- **Gas laws (my suggestion):** PV = nRT and the combined gas law, with unit tracking. These come up in every general-chemistry course, and the unit engine already does most of the work.
+- **Constants in the calculator (my suggestion):** `R`, `NA`, `F`, `h` and `c` usable in expressions with their units, and a searchable constants reference. The values come from one CODATA table that the symbol menu also uses.
+
+## 0.4.7: Acids and bases (Planned)
+
+- **Quantities:** pH, pOH, [H⁺], [OH⁻], Ka, Kb, pKa and pKb, converting between any of them.
+- **Strong acids and bases:** these include very dilute solutions, where water's own H⁺ matters. For example, 10⁻⁸ M HCl has a pH of about 6.98, not 8.
+- **Weak acids and bases:** solved with the exact quadratic. The x ≪ C approximation and the 5% check are shown as a teaching step, and are never used silently.
+- **Buffers:** Henderson–Hasselbalch, with a warning when the acid-to-base ratio is outside 0.1–10 or the concentrations are too low for the approximation.
+- **Ka values:** a small table of common acids with sources, and any value can be overridden. Polyprotic acids show each step. Full polyprotic speciation comes later.
+- **Temperature:** Kw = 1.0 × 10⁻¹⁴ is stated as valid at 25 °C.
+
+## 0.4.8: Equilibrium (Planned)
+
+- **ICE tables:** as a `chem` block type, for any stoichiometry. The equilibrium extent is solved numerically on a bounded interval, so cubic and higher cases are exact, with no approximation.
+- **Q and K:** the reaction quotient, and the direction the reaction shifts.
+- **Kc and Kp:** converted using Δn of gases only.
+- **Export:** the table can be exported as Markdown.
+
+## 0.4.9: Redox and validation (Planned)
+
+- **Oxidation states:** assigned by rules, including the exceptions: peroxides, superoxides and metal hydrides. Mixed states are shown as averages, such as Fe +8/3 in Fe₃O₄. Organic carbon is reported per formula, not per atom.
+- **Half-reactions:** balanced in acidic or basic solution by adding H₂O, H⁺ or OH⁻ and e⁻, with each step shown. The existing balancer already handles full ionic equations.
+- **Validation:** limited to `chem` blocks and `` `ce:` `` inline code. It flags unbalanced equations, charge imbalance, unknown elements and ambiguous charges, with quick fixes. There's a setting for it, which is on by default. Validation is never applied to ordinary prose, because ordinary text such as "acid-base", "CO2-neutral" or "pH 7" would set off false alarms.
+
+## 0.5.0: Molecular structure (Planned, limited scope on purpose)
+
+Drawing a structure from a molecular formula alone is often impossible: C₂H₆O is ethanol or dimethyl ether. So the scope is deliberately limited:
+
+- **Single-central-atom species** (CO₂, NH₃, SO₄²⁻, XeF₄, ClF₃, and so on):
+  - valence electrons and the Lewis structure that minimizes formal charges
+  - resonance forms
+  - the VSEPR AXₘEₙ class, geometry and ideal bond angles
+  - polarity from geometry and electronegativity
+
+  Anything outside this scope gets a clear "can't draw this from a formula" message. Real bond angles that differ from the ideal (such as 104.5° in water) are labelled as experimental values, not computed ones.
+- **SMILES input** for everything else, rendered in 2D, as an optional feature that loads only when used. Libraries considered:
+  - smiles-drawer (MIT, small, offline): the preferred option
+  - OpenChemLib JS: about 2 MB
+  - RDKit.js: a WebAssembly build of several MB, too heavy for this plugin
+- **3D models:** later at the earliest. Tools such as 3Dmol.js are large and need 3D coordinates, which can't be computed reliably offline in a small plugin.
+
+## Later
+
+- **Chemistry sidebar:** one view with the calculators, a recent-calculation history (capped and stored in plugin data), and favourites.
+- **Periodic table:** trends overlays (electronegativity, radius, ionization energy) and isotope data.
+- **Flashcards:** generated as Markdown in the formats the popular spaced-repetition plugins already read (`Question::Answer`). Chem Notes won't build its own spaced-repetition system.
+- **Reaction and ion reference cards:** these will be offered as note templates rather than new UI.
+- **Settings:** grouped into sections as features grow, with every major feature switchable.
+
+## My suggestions (not in the review)
+
+- **Empirical and molecular formulas:** from percent composition or combustion analysis.
+- **Thermochemistry:** q = mcΔT, calorimetry, and Hess's law.
+- **Net ionic equations:** from a molecular equation, using solubility rules. Students need this often, and the naming and parsing code already exists.
+- **Static Markdown copy of a block:** a command that turns a calculation block into plain Markdown, so it reads correctly in Obsidian Publish, exports and other Markdown apps.
+- **Error positions:** point to the exact character in a formula that couldn't be read.
+
+## Not planned
+
+- **Configurable keyboard shortcuts:** Obsidian already lets users assign a hotkey to any command. Every feature will be a command, so it can have a shortcut.
+- **Laboratory report templates as a feature:** Obsidian's Templates core plugin does this already. Chem Notes may ship example templates in the docs instead.
+- **Computer-algebra or arbitrary-precision math libraries** (decimal.js, mathjs, Algebrite): not needed. Exact rational arithmetic and decimal-shift rounding are already in place.
