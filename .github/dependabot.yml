@@ -8,6 +8,18 @@ updates:
       dev-dependencies:
         dependency-type: development
         update-types: [minor, patch]
+    ignore:
+      # The obsidian package pins exact CodeMirror versions as peer deps;
+      # these move only when obsidian itself is updated.
+      - dependency-name: "@codemirror/*"
+      # Majors wait until eslint-plugin-obsidianmd / stylelint-config-obsidianmd
+      # (what Obsidian's review uses) support them.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "stylelint"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
