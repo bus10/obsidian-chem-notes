@@ -203,7 +203,7 @@ prop(
 );
 prop(
 	"balance: enough constructed reactions had a single balance to make the last check meaningful",
-	fc.property(fc.constant(0), () => check(constructedBalanced >= 200, `only ${constructedBalanced}`)),
+	fc.property(fc.constant(0), () => check(constructedBalanced >= Math.min(200, (runs ?? 2000) / 10), `only ${constructedBalanced}`)),
 	1,
 );
 
