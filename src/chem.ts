@@ -537,3 +537,9 @@ export function liveConvert(before: string, text: string, o: LiveOptions): { bac
 	}
 	return null;
 }
+
+/** The formula inside inline code like `ce: H2O`, or null if it isn't chem. */
+export function inlineChemBody(code: string): string | null {
+	const m = /^ce[:\s]\s*(.*)$/is.exec(code);
+	return m ? m[1] : null;
+}
