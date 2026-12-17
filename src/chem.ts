@@ -245,6 +245,7 @@ export function parseSpecies(text: string): Species {
 			mult = parseFloat(lead[1]);
 			p = p.slice(lead[1].length);
 		}
+		if (!p.trim() || !isFinite(mult) || mult <= 0) throw new ChemError("Invalid hydrate component");
 		const sub = parseGroup(p);
 		for (const [el, n] of Object.entries(sub)) atoms[el] = (atoms[el] ?? 0) + n * mult;
 	}
@@ -258,7 +259,9 @@ function parseGroup(s: string): Record<string, number> {
 		const m = /^\d+/.exec(s.slice(i));
 		if (!m) return 1;
 		i += m[0].length;
-		return parseInt(m[0], 10);
+		const count = Number(m[0]);
+		if (!Number.isSafeInteger(count) || count < 1) throw new ChemError("Invalid atom count");
+		return count;
 	}
 	function parse(close: string | null): Record<string, number> {
 		const res: Record<string, number> = {};
@@ -308,6 +311,7 @@ export interface MolarMassResult {
 
 export function molarMass(text: string): MolarMassResult {
 	const sp = parseSpecies(text.replace(/^\s*\d+\s*(?=[A-Z([])/, ""));
+	if (sp.formula === "e") throw new ChemError("Electron mass is outside this atomic mass table");
 	let total = 0;
 	const rows = Object.entries(sp.atoms).map(([element, count]) => {
 		const mass = ATOMIC_MASS[element];
@@ -372,8 +376,18 @@ export function balance(equation: string): BalanceResult {
 	const elements = [...new Set(species.flatMap((s) => Object.keys(s.atoms)))];
 	const hasCharge = species.some((s) => s.charge !== 0);
 
+	// Convert decimal hydrate counts to fractions before elimination.
+	const fraction = (value: number): Frac => {
+		if (Number.isSafeInteger(value)) return [BigInt(value), 1n];
+		for (let scale = 10; scale <= 1e9; scale *= 10) {
+			const n = value * scale;
+			if (Math.abs(n - Math.round(n)) <= Math.abs(n) * 1e-14 && Number.isSafeInteger(Math.round(n)))
+				return norm([BigInt(Math.round(n)), BigInt(scale)]);
+		}
+		throw new ChemError("Atom count exceeds balancing precision");
+	};
 	const rows: Frac[][] = elements.map((el) =>
-		species.map((s, j) => [BigInt((s.atoms[el] ?? 0) * (j < L.length ? 1 : -1)), 1n] as Frac),
+		species.map((s, j) => fraction((s.atoms[el] ?? 0) * (j < L.length ? 1 : -1))),
 	);
 	if (hasCharge) rows.push(species.map((s, j) => [BigInt(s.charge * (j < L.length ? 1 : -1)), 1n] as Frac));
 
@@ -416,6 +430,7 @@ export function balance(equation: string): BalanceResult {
 		throw new ChemError("This equation can't be balanced with positive coefficients (a species may be on the wrong side)");
 
 	const coeffs = ints.map(Number);
+	if (!coeffs.every(Number.isSafeInteger)) throw new ChemError("Coefficients exceed balancing precision");
 	const fmt = (sp: Species, k: number) => (k === 1 ? "" : String(k)) + formatChem(sp.raw);
 	const arrow = ["<=>", "⇌", "<->", "↔"].includes(arrowRaw) ? "⇌" : "→";
 	const lhs = species.slice(0, L.length).map((s, i) => fmt(s, coeffs[i]));
