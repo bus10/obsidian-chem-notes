@@ -50,7 +50,9 @@ Put a space in ("Q 1") or turn chem mode off for that bit.
 - **Electron configurations** – type `;config Fe` and pick `[Ar]4s²3d⁶` or the full
   `1s²2s²2p⁶3s²3p⁶4s²3d⁶`. Works for ions too: `;config Fe3+` gives `[Ar]3d⁵` (4s electrons
   leave first), `;config O2-`, `;config Cu+`. Handles exceptions like Cr and Cu. There's also a
-  command that adds the configuration after a selected element.
+  command that adds the configuration after a selected element. Click the noble-gas core
+  (the `[Ar]` in `[Ar]3d⁵`) to open that element in the periodic table; in Source mode, use
+  Ctrl/Cmd-click.
 - **Formula ⇄ name** – select a formula or a name and run "Convert formula ⇄ name" (or run it
   with nothing selected and type). `Fe2(SO4)3` gives iron(III) sulfate and `iron(III) sulfate` gives
   Fe₂(SO₄)₃. It knows ionic compounds with Roman numerals and polyatomic ions, acids

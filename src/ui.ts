@@ -212,6 +212,7 @@ export class PeriodicTableModal extends Modal {
 		app: App,
 		private onInsert: ((text: string) => void) | null,
 		private preferShort: boolean,
+		private initialSymbol?: string,
 	) {
 		super(app);
 	}
@@ -264,7 +265,14 @@ export class PeriodicTableModal extends Modal {
 			cls: "chem-muted",
 			text: this.onInsert ? "Click an element for details. Double-click to insert its symbol." : "Click an element for details.",
 		});
-		window.setTimeout(() => search.focus(), 0);
+		const initial = this.initialSymbol ? ELEMENTS.find((e) => e.symbol === this.initialSymbol) : undefined;
+		if (initial) {
+			this.select(initial);
+			const cell = this.cellEls.get(initial.z);
+			window.setTimeout(() => cell?.focus(), 0);
+		} else {
+			window.setTimeout(() => search.focus(), 0);
+		}
 	}
 
 	private matches(q: string): ElementInfo[] {
