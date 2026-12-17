@@ -1,6 +1,6 @@
 {
   "name": "obsidian-chem-notes",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "Chemistry notes for Obsidian: live formulas, equation balancing, molar mass, stoichiometry and more",
   "main": "main.js",
   "scripts": {
