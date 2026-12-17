@@ -1,5 +1,5 @@
 import { ChemError, molarMass } from "./chem";
-import { sigFigs } from "./stoich";
+import { sigFigs, formatSig, roundDecimal } from "./stoich";
 
 // Significant-figure arithmetic and unit conversion.
 //
@@ -43,30 +43,13 @@ const mag = (x: number) => (x === 0 ? 0 : Math.floor(Math.log10(Math.abs(x))));
  * Round to `sf` significant figures and write it so the sig figs are unambiguous:
  * 100 (3 sf) -> "100.", 1200 (2 sf) -> "1.2 × 10³", very large/small -> scientific.
  */
-export function roundSig(x: number, sf: number): string {
-	if (!isFinite(sf)) return trimExact(x);
-	sf = Math.max(1, Math.min(15, Math.round(sf)));
-	if (x === 0) return sf > 1 ? "0." + "0".repeat(sf - 1) : "0";
-	const neg = x < 0 ? "-" : "";
-	x = Math.abs(x);
-	let s = x.toPrecision(sf);
-	const e = mag(Number(s));
-	if (s.includes("e") || e >= 6 || e <= -4) {
-		const [m, ex] = x.toExponential(sf - 1).split("e");
-		return `${neg}${m} × 10${toSuper(parseInt(ex, 10))}`;
-	}
-	if (!s.includes(".") && s.endsWith("0")) s += ".";
-	return neg + s;
-}
+export const roundSig = formatSig;
 
 /** Round to a decimal place (lsd = -2 means hundredths). */
 export function roundPlace(x: number, lsd: number): string {
 	if (!isFinite(lsd)) return trimExact(x);
-	if (lsd < 0) {
-		const r = (Math.round(x * 10 ** -lsd) / 10 ** -lsd).toFixed(-lsd);
-		return r === "-0." + "0".repeat(-lsd) ? r.slice(1) : r;
-	}
-	const r = Math.round(x / 10 ** lsd) * 10 ** lsd;
+	const r = roundDecimal(x, lsd);
+	if (lsd < 0 && lsd >= -100) return r.toFixed(-lsd);
 	if (r === 0) return "0";
 	return roundSig(r, mag(r) - lsd + 1);
 }
@@ -82,6 +65,7 @@ function trimExact(x: number): string {
 }
 
 function formatValue(x: SigValue): string {
+	if (x.rule === "exact") return trimExact(x.v);
 	if (x.rule === "add" || x.rule === "log") return roundPlace(x.v, x.lsd);
 	return roundSig(x.v, x.sf);
 }
@@ -250,6 +234,7 @@ function evaluate(src: string): SigValue {
 	}
 
 	const result = expr();
+	if (!isFinite(result.v)) throw new ChemError("Result exceeds numeric range");
 	if (i < toks.length) throw new ChemError("I couldn't read the whole expression");
 	return result;
 }
@@ -455,10 +440,14 @@ function convert(text: string): CalcResult {
 	if (from.temp && to.temp && (from.temp !== "K" || to.temp !== "K")) {
 		const toK = (v: number, u: string) => (u === "°C" ? v + 273.15 : u === "°F" ? (v - 32) * (5 / 9) + 273.15 : v);
 		const fromK = (v: number, u: string) => (u === "°C" ? v - 273.15 : u === "°F" ? (v - 273.15) * (9 / 5) + 32 : v);
-		result = fromK(toK(x, from.temp), to.temp);
-		// The offset is exact: keep the decimal places of the reading (273.15 limits it to hundredths).
-		const cOrK = (u: string) => u === "°C" || u === "K";
-		const lsd = cOrK(from.temp) && cOrK(to.temp) ? Math.max(value.lsd, -2) : value.lsd;
+		result = from.temp === to.temp ? x : fromK(toK(x, from.temp), to.temp);
+		// Subtract in hundredths to avoid cancellation near zero Celsius.
+		if (from.temp === "K" && to.temp === "°C") {
+			const [mantissa, exponent] = x.toExponential().split("e");
+			result = (Number(mantissa + "e" + (Number(exponent) + 2)) - 27315) / 100;
+		}
+		// The 273.15 offset is exact.
+		const lsd = value.lsd;
 		answer = roundPlace(result, lsd);
 		sf = Math.max(1, mag(result) - lsd + 1);
 		note = "Temperature scales are offset from each other, so the answer keeps the decimal places of the measurement, not its sig figs.";
@@ -511,6 +500,7 @@ export function calculate(input: string): CalcResult {
 	if (round) {
 		const x = literal(round[1]);
 		const n = parseInt(round[2], 10);
+		if (n > 15) throw new ChemError("At most 15 significant figures are supported");
 		if (n < 1) throw new ChemError("Round to at least 1 significant figure");
 		const ans = roundSig(x.v, n);
 		return { kind: "round", answer: ans, line: `${round[1].trim()} ≈ ${ans}`, sigFigs: n, explanation: `Rounded to ${plural(n, "significant figure")}.` };

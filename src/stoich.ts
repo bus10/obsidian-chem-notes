@@ -46,6 +46,7 @@ export function parseNumber(text: string): number {
 	const sup = "⁰¹²³⁴⁵⁶⁷⁸⁹⁻";
 	let t = text.trim().replace(/,/g, "").replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]/g, (c) => (c === "⁻" ? "-" : String(sup.indexOf(c))));
 	t = t.replace(/\s*[x×*]\s*10\^?\s*/i, "e");
+	if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(t)) throw new ChemError("Invalid amount");
 	const n = Number(t);
 	if (!isFinite(n) || n < 0) throw new ChemError(`"${text}" isn't a number`);
 	return n;
@@ -53,16 +54,30 @@ export function parseNumber(text: string): number {
 
 const SUP_MAP: Record<string, string> = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
 
+// Shift decimal digits before rounding to avoid binary half-step errors.
+export function roundDecimal(x: number, place: number): number {
+	if (!isFinite(x)) throw new ChemError("Result exceeds numeric range");
+	const [mantissa, exponent] = Math.abs(x).toExponential().split("e");
+	const shift = Number(exponent) - place;
+	if (shift >= 15) return x;
+	const digits = Math.round(Number(mantissa + "e" + shift));
+	return Math.sign(x) * Number(String(digits) + "e" + place);
+}
+
 /** Round to sig figs; very large/small numbers use "× 10ⁿ" notation. */
 export function formatSig(x: number, sf: number): string {
+	if (!isFinite(sf)) return String(x);
+	sf = Math.max(1, Math.min(15, Math.round(sf)));
 	if (x === 0) return sf > 1 ? "0." + "0".repeat(sf - 1) : "0";
-	const exp = Math.floor(Math.log10(Math.abs(x)));
-	if (exp >= 5 || exp <= -4) {
+	x = roundDecimal(x, Number(x.toExponential().split("e")[1]) - sf + 1);
+	if (!isFinite(x)) throw new ChemError("Result exceeds numeric range");
+	const exp = Number(x.toExponential().split("e")[1]);
+	if (exp >= sf || exp >= 6 || exp <= -4) {
 		const [m, e] = x.toExponential(sf - 1).split("e");
 		return `${m} × 10${[...String(parseInt(e, 10))].map((c) => SUP_MAP[c]).join("")}`;
 	}
 	const s = x.toPrecision(sf);
-	if (s.includes("e")) return Number(s).toString();
+	if (!s.includes(".") && s.endsWith("0")) return s + ".";
 	return s;
 }
 
@@ -89,7 +104,7 @@ export function stoichiometry(equation: string, given: Record<number, Amount>): 
 		const v = parseNumber(a.value);
 		if (a.unit === "g") {
 			const m = masses[i];
-			if (m === null) throw new ChemError("Electrons don't have a mass in grams; give moles instead");
+			if (m === null) throw new ChemError("Enter electrons in moles because this calculator omits electron mass");
 			givenMol[i] = v / m;
 		} else givenMol[i] = v;
 		sf = Math.min(sf, sigFigs(a.value));
@@ -103,6 +118,9 @@ export function stoichiometry(equation: string, given: Record<number, Amount>): 
 		const e = (givenMol[i] as number) / bal.coefficients[i];
 		if (e < extent) [extent, limitingIdx] = [e, i];
 	}
+	const productsGiven = givenMol.slice(bal.reactantCount).filter((v) => v !== null).length;
+	if (productsGiven > 1 || (productsGiven && limitingIdx !== -1))
+		throw new ChemError("Enter reactant amounts or a single target product amount");
 	if (limitingIdx === -1) {
 		// Allow working backwards from a product amount.
 		for (let i = bal.reactantCount; i < n; i++) {
@@ -114,11 +132,14 @@ export function stoichiometry(equation: string, given: Record<number, Amount>): 
 	if (!isFinite(extent)) throw new ChemError("Enter an amount for at least one substance");
 
 	const givenReactants = givenMol.slice(0, bal.reactantCount).filter((x) => x !== null).length;
+	const exhausted = givenMol.map((mol, i) => i < bal.reactantCount && mol !== null &&
+		Math.abs(mol / bal.coefficients[i] - extent) <= extent * 1e-12);
+	const uniqueLimit = givenReactants > 1 && exhausted.filter(Boolean).length === 1;
 	const rows: StoichRow[] = bal.species.map((sp, i) => {
 		const isReactant = i < bal.reactantCount;
 		const changeMol = extent * bal.coefficients[i];
 		const m = masses[i];
-		const leftoverMol = isReactant && givenMol[i] !== null ? Math.max(0, (givenMol[i]) - changeMol) : null;
+		const leftoverMol = isReactant && givenMol[i] !== null ? (exhausted[i] ? 0 : Math.max(0, givenMol[i] - changeMol)) : null;
 		return {
 			label: formatChem(sp.raw),
 			coefficient: bal.coefficients[i],
@@ -130,14 +151,14 @@ export function stoichiometry(equation: string, given: Record<number, Amount>): 
 			changeG: m === null ? null : changeMol * m,
 			leftoverMol,
 			leftoverG: leftoverMol === null || m === null ? null : leftoverMol * m,
-			limiting: givenReactants > 1 && i === limitingIdx,
+			limiting: uniqueLimit && i === limitingIdx,
 		};
 	});
 	return {
 		equation: bal.text,
 		rows,
 		sigFigs: isFinite(sf) ? sf : 3,
-		limiting: givenReactants > 1 && limitingIdx >= 0 ? rows[limitingIdx].label : null,
+		limiting: uniqueLimit ? rows[limitingIdx].label : null,
 	};
 }
 

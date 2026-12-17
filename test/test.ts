@@ -267,5 +267,21 @@ eq("lb to kg", calc("2.20 lb to kg"), "0.998 kg");
 eq("bad dims", calc("25 mL to g").startsWith("ERR"), true);
 eq("needs formula", calc("5.00 g to mol").includes("formula"), true);
 eq("convert line", calculate("25.0 mL to L").line, "25.0 mL = 0.0250 L");
+setMassPrecision("standard");
+eq("balance hemihydrate", balance("CaSO4*0.5H2O -> CaSO4 + H2O").coefficients, [2, 2, 1]);
+eq("exact temperature offset", calc("25.000 °C to K"), "298.150 K");
+eq("negative half step", calc("273.1 K to °C"), "-0.1 °C");
+eq("decimal half step", roundSig(1.005, 3), "1.01");
+eq("unambiguous yield", formatSig(1200, 2), "1.2 × 10³");
+const matched = stoichiometry("H2 + O2 -> H2O", { 0: { value: "2.00", unit: "mol" }, 1: { value: "1.00", unit: "mol" } });
+eq("exact proportions", [matched.limiting, ...matched.rows.map((r) => r.leftoverMol)], [null, 0, 0, null]);
+const aluminum = stoichiometry("Al + O2 -> Al2O3", { 0: { value: "10.0", unit: "g" }, 1: { value: "10.0", unit: "g" } });
+eq("demo limiting metal and oxide yield", [aluminum.limiting, formatSig(aluminum.rows[2].changeG!, 3)], ["Al", "18.9"]);
+eq("demo oxygen remaining", aluminum.rows[1].leftoverG!.toFixed(4), "1.1057");
+let mixedRejected = false;
+try { stoichiometry("H2 + O2 -> H2O", { 0: { value: "1", unit: "mol" }, 2: { value: "2", unit: "mol" } }); }
+catch { mixedRejected = true; }
+eq("reject conflicting amounts", mixedRejected, true);
+
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 (globalThis as unknown as { process: { exit(code: number): never } }).process.exit(fail ? 1 : 0);
