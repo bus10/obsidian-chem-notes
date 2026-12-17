@@ -13,6 +13,7 @@ import {
 	TFile,
 	editorLivePreviewField,
 } from "obsidian";
+import type { SettingControl, SettingDefinition, SettingDefinitionItem } from "obsidian";
 import { Prec, RangeSetBuilder } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, MatchDecorator, ViewPlugin, ViewUpdate, WidgetType } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
@@ -699,64 +700,123 @@ class SnippetSuggest extends EditorSuggest<Snippet> {
 // Settings
 // ---------------------------------------------------------------------------
 
+type SettingKey = keyof ChemSettings;
+type ChemSettingDef = SettingDefinition<SettingKey> & { control: SettingControl<SettingKey> };
+
 class ChemSettingTab extends PluginSettingTab {
 	constructor(app: App, private plugin: ChemNotesPlugin) {
 		super(app, plugin);
 	}
+
+	/** One list of settings, used by both the declarative API (Obsidian 1.13+,
+	 * which makes them searchable) and display() (older versions). */
+	private definitions(): ChemSettingDef[] {
+		return [
+			{
+				name: "Chem mode",
+				desc: "Convert formulas as you type. Also toggled from the status bar, the flask icon, or the command palette.",
+				control: { type: "toggle", key: "chemMode" },
+			},
+			{
+				name: "Automatic subscripts",
+				desc: "A digit typed right after a letter or ) becomes a subscript: H2O → H₂O. Coefficients like 2H₂ stay normal.",
+				aliases: ["subscript"],
+				control: { type: "toggle", key: "liveSubscripts" },
+			},
+			{
+				name: "Caret superscripts",
+				desc: "Type ^ then a charge or exponent: Fe^3+ → Fe³⁺, 10^-4 → 10⁻⁴.",
+				aliases: ["superscript", "charge"],
+				control: { type: "toggle", key: "liveSuperscripts" },
+			},
+			{
+				name: "Arrows",
+				desc: "-> becomes →, <=> becomes ⇌, <-> becomes ↔.",
+				aliases: ["reaction arrow", "equilibrium"],
+				control: { type: "toggle", key: "liveArrows" },
+			},
+			{
+				name: "Symbol menu trigger",
+				desc: "Type this then a name to insert symbols and constants, e.g. ;delta → Δ, ;Ksp → Kₛₚ, ;NA → Avogadro's number. Leave empty to turn off.",
+				aliases: ["snippet", "constants"],
+				control: { type: "text", key: "snippetTrigger" },
+			},
+			{
+				name: "Noble-gas shorthand for electron configurations",
+				desc: "On: [Ar]4s²3d⁶. Off: 1s²2s²2p⁶3s²3p⁶4s²3d⁶. The ;config menu always offers both.",
+				aliases: ["electron configuration"],
+				control: { type: "toggle", key: "configShorthand" },
+			},
+			{
+				name: "Atomic masses",
+				desc: "Standard uses full IUPAC values (S = 32.06, O = 15.999). Textbook rounds to two decimals (O = 16.00, H = 1.008), like the periodic tables in most courses and exams.",
+				aliases: ["molar mass", "IUPAC", "textbook"],
+				control: {
+					type: "dropdown",
+					key: "massPrecision",
+					options: { standard: "Standard (IUPAC)", textbook: "Textbook (2 decimals)" },
+				},
+			},
+			{
+				name: "Molar mass decimal places",
+				aliases: ["rounding"],
+				control: { type: "slider", key: "massDecimals", min: 0, max: 4, step: 1 },
+			},
+		];
+	}
+
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return this.definitions();
+	}
+
+	getControlValue(key: string): unknown {
+		return this.plugin.settings[key as SettingKey];
+	}
+
+	async setControlValue(key: string, value: unknown): Promise<void> {
+		const p = this.plugin;
+		switch (key as SettingKey) {
+			case "snippetTrigger":
+				p.settings.snippetTrigger = String(value).trim();
+				break;
+			case "massPrecision":
+				p.settings.massPrecision = value as MassPrecision;
+				setMassPrecision(p.settings.massPrecision);
+				break;
+			case "massDecimals":
+				p.settings.massDecimals = Number(value);
+				break;
+			default:
+				(p.settings as unknown as Record<string, unknown>)[key] = value;
+		}
+		await p.saveSettings();
+		p.refreshStatus();
+	}
+
+	/** Obsidian before 1.13: build the same settings by hand. */
 	display() {
 		const { containerEl } = this;
 		containerEl.empty();
-		const p = this.plugin;
-		const save = async () => {
-			await p.saveSettings();
-			p.refreshStatus();
-		};
-
-		new Setting(containerEl)
-			.setName("Chem mode")
-			.setDesc("Convert formulas as you type. Also toggled from the status bar, the flask icon, or the command palette.")
-			.addToggle((t) => t.setValue(p.settings.chemMode).onChange(async (v) => ((p.settings.chemMode = v), await save())));
-		new Setting(containerEl)
-			.setName("Automatic subscripts")
-			.setDesc("A digit typed right after a letter or ) becomes a subscript: H2O → H₂O. Coefficients like 2H₂ stay normal.")
-			.addToggle((t) => t.setValue(p.settings.liveSubscripts).onChange(async (v) => ((p.settings.liveSubscripts = v), await save())));
-		new Setting(containerEl)
-			.setName("Caret superscripts")
-			.setDesc("Type ^ then a charge or exponent: Fe^3+ → Fe³⁺, 10^-4 → 10⁻⁴.")
-			.addToggle((t) => t.setValue(p.settings.liveSuperscripts).onChange(async (v) => ((p.settings.liveSuperscripts = v), await save())));
-		new Setting(containerEl)
-			.setName("Arrows")
-			.setDesc("-> becomes →, <=> becomes ⇌, <-> becomes ↔.")
-			.addToggle((t) => t.setValue(p.settings.liveArrows).onChange(async (v) => ((p.settings.liveArrows = v), await save())));
-		new Setting(containerEl)
-			.setName("Symbol menu trigger")
-			.setDesc("Type this then a name to insert symbols and constants, e.g. ;delta → Δ, ;Ksp → Kₛₚ, ;NA → Avogadro's number. Leave empty to turn off.")
-			.addText((t) => t.setValue(p.settings.snippetTrigger).onChange(async (v) => ((p.settings.snippetTrigger = v.trim()), await save())));
-		new Setting(containerEl)
-			.setName("Noble-gas shorthand for electron configurations")
-			.setDesc("On: [Ar]4s²3d⁶. Off: 1s²2s²2p⁶3s²3p⁶4s²3d⁶. The ;config menu always offers both.")
-			.addToggle((t) => t.setValue(p.settings.configShorthand).onChange(async (v) => ((p.settings.configShorthand = v), await save())));
-		new Setting(containerEl)
-			.setName("Atomic masses")
-			.setDesc("Standard uses full IUPAC values (S = 32.06, O = 15.999). Textbook rounds to two decimals (O = 16.00, H = 1.008), like the periodic tables in most courses and exams.")
-			.addDropdown((d) =>
-				d
-					.addOption("standard", "Standard (IUPAC)")
-					.addOption("textbook", "Textbook (2 decimals)")
-					.setValue(p.settings.massPrecision)
-					.onChange(async (v) => {
-						p.settings.massPrecision = v as MassPrecision;
-						setMassPrecision(p.settings.massPrecision);
-						await save();
-					}),
-			);
-		new Setting(containerEl)
-			.setName("Molar mass decimal places")
-			.addSlider((s) =>
-				s
-					.setLimits(0, 4, 1)
-					.setValue(p.settings.massDecimals)
-					.onChange(async (v) => ((p.settings.massDecimals = v), await save())),
-			);
+		for (const def of this.definitions()) {
+			const setting = new Setting(containerEl).setName(def.name);
+			if (typeof def.desc === "string") setting.setDesc(def.desc);
+			const c = def.control;
+			const value = this.getControlValue(c.key);
+			const set = (v: unknown) => this.setControlValue(c.key, v);
+			switch (c.type) {
+				case "toggle":
+					setting.addToggle((t) => t.setValue(Boolean(value)).onChange(set));
+					break;
+				case "text":
+					setting.addText((t) => t.setValue(String(value)).onChange(set));
+					break;
+				case "dropdown":
+					setting.addDropdown((d) => d.addOptions(c.options).setValue(String(value)).onChange(set));
+					break;
+				case "slider":
+					setting.addSlider((s) => s.setLimits(c.min, c.max, c.step).setValue(Number(value)).onChange(set));
+					break;
+			}
+		}
 	}
 }
