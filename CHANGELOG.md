@@ -1,8 +1,6 @@
 # Changelog
 
-## Unreleased
-
-Planned as 0.4.4. Rename this heading to the version when releasing.
+## 0.4.4
 
 - New: calculation blocks. A ```` ```chem ```` block with a reaction and amounts (`H2 = 4.00 g`, `O2 = 16.0 g`, optionally `actual H2O = 15.2 g`) shows the balanced equation, molar masses, moles, limiting reactant, excess left over, theoretical and percent yield, worked steps with the sig-fig reasoning, and a copy-as-Markdown button. Works in Reading view and Live Preview, recalculates as you edit, and leaves the note text alone. Blocks without amounts render as before. Can be turned off in settings.
 
