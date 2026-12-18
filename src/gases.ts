@@ -107,13 +107,13 @@ function readGasValue(a: Assignment, q: Q, idx: 0 | 1 | 2): GasValue {
 		if (a.unknown) return { ...base, unitText: "", factor: 1, temp: null };
 		throw new ChemError(`Add a unit for ${QNAME[q]}`);
 	}
-	const { unitText, unit, rest } = unitAndRest(a.rest);
+	const want = q === "P" ? DIMS.pressure : q === "V" ? DIMS.volume : DIMS.amount;
+	const { unitText, unit, rest } = unitAndRest(a.rest, (u, r) => hasDims(u, want) || (q === "n" && r !== "" && hasDims(u, DIMS.mass)));
 	if (q === "n" && hasDims(unit, DIMS.mass)) {
 		if (!rest) throw new ChemError(`To use a mass for n, add the formula, like: ${label} = 4.40 g CO2`);
 		const mm = molarMass(rest);
 		return { ...base, typed: a.unknown ? "?" : `${a.numText} ${unitText} ${formatChem(rest)}`, unitText, factor: unit.f, temp: null, formula: rest, molar: mm.total };
 	}
-	const want = q === "P" ? DIMS.pressure : q === "V" ? DIMS.volume : DIMS.amount;
 	if (!hasDims(unit, want)) throw new ChemError(`"${unitText}" isn't a unit of ${QNAME[q]}`);
 	if (rest) throw new ChemError(`I don't understand "${rest}" after the unit`);
 	return { ...base, unitText, factor: unit.f, temp: null };

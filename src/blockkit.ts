@@ -144,17 +144,28 @@ export const normName = (name: string) => name.replace(/₁/g, "1").replace(/₂
  * Read "mL", "g NaCl", "kg H2O": the longest leading run of words that parses as a
  * unit, then the rest as a formula or name.
  */
-export function unitAndRest(text: string): { unitText: string; unit: ReturnType<typeof parseUnit>; rest: string } {
+export function unitAndRest(
+	text: string,
+	fits: (unit: ReturnType<typeof parseUnit>, rest: string) => boolean = () => true,
+): { unitText: string; unit: ReturnType<typeof parseUnit>; rest: string } {
 	const words = text.trim().split(/\s+/).filter(Boolean);
 	if (!words.length) throw new ChemError("Add a unit after the number");
+	// "g N2" could be grams times newtons squared; prefer a split whose unit is the kind
+	// of quantity expected, so a formula after the unit stays a formula.
+	let first: { unitText: string; unit: ReturnType<typeof parseUnit>; rest: string } | null = null;
 	for (let n = Math.min(words.length, 3); n >= 1; n--) {
 		const unitText = words.slice(0, n).join(" ");
+		let unit;
 		try {
-			return { unitText, unit: parseUnit(unitText), rest: words.slice(n).join(" ") };
+			unit = parseUnit(unitText);
 		} catch {
-			// try fewer words
+			continue;
 		}
+		const split = { unitText, unit, rest: words.slice(n).join(" ") };
+		if (fits(unit, split.rest)) return split;
+		first ??= split;
 	}
+	if (first) return first;
 	throw new ChemError(`Unknown unit "${words[0]}"`);
 }
 

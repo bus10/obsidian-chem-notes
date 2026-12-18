@@ -493,10 +493,11 @@ eq("gas markdown", formulaMarkdown(gasR).startsWith("**Ideal gas law: PV = nRT**
 eq("dilution block detected", kind("M1 = 2.00 M\nV1 = ?\nM2 = 0.500 M\nV2 = 250.0 mL"), "dilution");
 eq("dilution: stock volume", answers(dilutionBlock, "M1 = 2.00 M\nV1 = ?\nM2 = 0.500 M\nV2 = 250.0 mL"), ["V₁ = 62.5 mL", "Measure 62.5 mL of the 2.00 M solution and add solvent up to a total volume of 250.0 mL"]);
 eq("dilution: C and unit asked for", answers(dilutionBlock, "C1 = 12.0 M\nV1 = 10.0 mL\nC2 = ? mM\nV2 = 1.00 L"), ["C₂ = 120. mM"]);
-eq("dilution: percentages", answers(dilutionBlock, "C1 = 30.0%\nV1 = ?\nC2 = 3.00%\nV2 = 500. mL")[0], "V₁ = 50.0 mL");
+eq("dilution: percentages", answers(dilutionBlock, "C1 = 30.0% (w/v)\nV1 = ?\nC2 = 3.00% (w/v)\nV2 = 500. mL")[0], "V₁ = 50.0 mL");
 eq("dilution: concentrating warns", dilutionBlock.run(splitLines("M1 = 0.100 M\nV1 = 50.0 mL\nM2 = 1.00 M\nV2 = ?")).issues[0].message.startsWith("M₂ is more concentrated than M₁"), true);
 eq("dilution: different kinds", firstIssue(dilutionBlock, "M1 = 2.00 M\nV1 = ?\nM2 = 5.0%\nV2 = 250.0 mL").includes("measure different things"), true);
-eq("dilution: needs a volume unit", firstIssue(dilutionBlock, "M1 = 2.00 M\nV1 = ?\nM2 = 0.5 M\nV2 = 250 g"), `"g" isn't a unit of volume`);
+eq("dilution: needs a volume unit", firstIssue(dilutionBlock, "M1 = 2.00 M\nV1 = ?\nM2 = 0.5 M\nV2 = 250 s"), `"s" isn't a unit of volume`);
+eq("dilution: molarity with a mass", firstIssue(dilutionBlock, "M1 = 2.00 M\nV1 = ?\nM2 = 0.5 M\nV2 = 250 g"), "V₂ is a mass, but molarity goes with volumes");
 
 // Preparing solutions
 eq("prepare block detected", kind("make 250.0 mL of 0.100 M NaCl"), "prepare");
@@ -523,6 +524,16 @@ eq("concentration: volume percent", answers(concentrationBlock, "solute = 25.0 m
 eq("concentration: solvent volume is not assumed", firstIssue(concentrationBlock, "solute = 5 g NaCl\nsolvent = 100 mL water").startsWith("Give the solvent as a mass"), true);
 eq("concentration: no ? needed", firstIssue(concentrationBlock, "solute = 5 g NaCl\nsolution = ?"), "This block works out every concentration it can, so no ? is needed");
 eq("plain notes with = stay plain", kind("solute = sugar\nsolvent = water"), "plain");
+
+// Codex review on PR 25
+eq("formula that is also a unit: g N2", answers(gasBlock, "P = ?\nV = 22.4 L\nn = 28.0 g N2\nT = 273 K"), ["P = 1.00 atm"]);
+eq("formula that is also a unit: g C", answers(concentrationBlock, "solute = 12.0 g C\nsolvent = 1.000 kg water")[0], "Molality: 0.999 mol/kg");
+eq("w/w stock needs a mass to make", firstIssue(prepareBlock, "make 1.000 L of 5.00% (w/w) NaCl from 20.0% (w/w)").startsWith("% (w/w) is per gram of solution"), true);
+eq("w/w stock by mass", answers(prepareBlock, "make 500.0 g of 5.00% NaCl from 20.0%"), ["Weigh 125 g of the 20.0% stock and add water to a total mass of 500.0 g"]);
+eq("plain % stock with a volume is w/v", answers(prepareBlock, "make 1.000 L of 5.00% NaCl from 20.0%"), ["Measure 0.250 L of the 20.0% stock and add water up to a total volume of 1.000 L"]);
+eq("w/w dilution needs masses", firstIssue(dilutionBlock, "C1 = 20.0%\nV1 = ?\nC2 = 5.00%\nV2 = 1.000 L").startsWith("20.0% is per gram of solution"), true);
+eq("w/w dilution by mass", answers(dilutionBlock, "C1 = 20.0%\nV1 = ?\nC2 = 5.00%\nV2 = 500.0 g")[0], "V₁ = 125 g");
+eq("w/v dilution with volumes", answers(dilutionBlock, "C1 = 20.0% (w/v)\nV1 = ?\nC2 = 5.00% (w/v)\nV2 = 1.000 L")[0], "V₁ = 0.250 L");
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 (globalThis as unknown as { process: { exit(code: number): never } }).process.exit(fail ? 1 : 0);

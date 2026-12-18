@@ -135,7 +135,8 @@ V2 = 250.0 mL
 ````
 
 - **Dilution**: `M1`, `V1`, `M2`, `V2` (or `C1`, `C2`), M₁V₁ = M₂V₂ for any one of them. The
-  concentrations can be in M, mM, g/L, %, ppm or ppb, as long as both are the same kind.
+  concentrations can be in M, mM, g/L, % or ppm, as long as both are the same kind. Mass
+  fractions (% (w/w), ppm, ppb) pair with masses of solution, so `V2 = 500.0 g` there.
 - **Gas laws**: `P`, `V`, `n` and `T` use PV = nRT, with the value of R that matches your pressure
   unit. Numbered names (`P1`, `V1`, `T1`, `P2`, ...) use the combined gas law. Anything left out on
   both sides is held constant, so it becomes Boyle's, Charles's, Gay-Lussac's or Avogadro's law.

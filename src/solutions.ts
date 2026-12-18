@@ -77,15 +77,17 @@ function concUnit(text: string): ConcUnit {
 	throw new ChemError(`"${t}" isn't a concentration unit (use M, mM, mol/L, g/L, %, ppm or ppb)`);
 }
 
-function volumeUnit(text: string, label: string): { f: number; text: string } {
+/** A volume, or a mass of solution (used with mass fractions such as % (w/w) and ppm). */
+function volumeUnit(text: string, label: string): { f: number; text: string; mass: boolean } {
 	let u;
 	try {
 		u = parseUnit(text);
 	} catch {
 		throw new ChemError(`Add a volume unit for ${label}, like mL or L`);
 	}
-	if (!hasDims(u, DIMS.volume)) throw new ChemError(`"${text}" isn't a unit of volume`);
-	return { f: u.f, text: text.trim() };
+	const mass = hasDims(u, DIMS.mass);
+	if (!mass && !hasDims(u, DIMS.volume)) throw new ChemError(`"${text}" isn't a unit of volume`);
+	return { f: u.f, text: text.trim(), mass };
 }
 
 const leastOf = (xs: { label: string; text: string; sf: number }[]) => (xs.length ? xs.reduce((a, b) => (b.sf < a.sf ? b : a)) : null);
@@ -100,7 +102,7 @@ interface DilValue {
 	idx: 1 | 2;
 	label: string;
 	typed: string;
-	unit: { f: number; text: string; kind?: ConcKind } | null;
+	unit: { f: number; text: string; kind?: ConcKind; mass?: boolean } | null;
 }
 
 const DIL_RE = /^([MCcVv])([12])$/;
@@ -169,6 +171,16 @@ function solveDilution(values: DilValue[], letter: string): { result: FormulaRes
 	if (cGiven.length === 2 && cGiven[0].unit!.kind !== cGiven[1].unit!.kind)
 		throw new ChemError(`${c1.label} and ${c2.label} measure different things (${KIND_NAME[c1.unit!.kind!]} and ${KIND_NAME[c2.unit!.kind!]}), so they can't be compared`);
 	if (x.unit && x.conc && x.unit.kind !== xo!.unit!.kind) throw new ChemError(`Ask for ${x.label} as ${KIND_NAME[xo!.unit!.kind!]}, like ${xo!.unit!.text}`);
+	// A mass fraction (% w/w, ppm) is conserved per gram of solution, so it pairs with masses; the others with volumes.
+	const massBasis = cGiven[0].unit!.kind === "massfrac";
+	for (const v of values.filter((y) => !y.conc && y.unit))
+		if (v.unit!.mass !== massBasis)
+			throw new ChemError(
+				massBasis
+					? `${cGiven[0].typed} is per gram of solution, so give ${v.label} as a mass (like 500.0 g), or use % (w/v) with volumes`
+					: `${v.label} is a mass, but ${KIND_NAME[cGiven[0].unit!.kind!]} goes with volumes`,
+			);
+	if (x.unit && !x.conc && !x.unit.mass !== !xo!.unit!.mass) throw new ChemError(`Ask for ${x.label} in the same kind of unit as ${xo!.label}`);
 
 	// Same units on both sides: the other side's unit for the unknown's partner.
 	const steps: Step[] = [];
@@ -294,33 +306,38 @@ function prepare(text: string): FormulaResult {
 	// From a stock solution: c_stock × V_stock = c × V.
 	if (stockText) {
 		const stock = measured(stockText);
-		const su = concUnit(stockUnitText);
+		let su = concUnit(stockUnitText);
+		if (/^%$/.test(stockUnitText.trim()) && isVolume) su = { kind: "massvol", f: 10, text: "% (w/v)" };
 		if (su.kind !== cu.kind) throw new ChemError(`The stock and the solution need the same kind of concentration (${KIND_NAME[cu.kind]})`);
-		if (!isVolume && cu.kind !== "massfrac") throw new ChemError("Give the amount to make as a volume");
+		// Mass fractions are conserved per gram of solution, not per millilitre.
+		if (cu.kind === "massfrac" && !isMass)
+			throw new ChemError(`${cu.text} is per gram of solution, so give a mass to make (like 500.0 g), or use % (w/v) for a volume`);
+		if (cu.kind !== "massfrac" && !isVolume) throw new ChemError("Give the amount to make as a volume");
 		const target = conc.v * cu.f;
 		const stockC = stock.v * su.f;
 		if (stockC <= target) throw new ChemError("The stock has to be more concentrated than the solution you're making");
 		const concIn = scale(conc, cu.f / su.f);
 		const vStock = times(amount, over(concIn, stock));
 		const u = amtUnitText;
+		const q = isVolume ? "V" : "m";
 		steps.push({
-			title: "Volume of stock",
-			formula: "c(stock) × V(stock) = c × V, so V(stock) = V × c ÷ c(stock)",
-			work: [`V(stock) = ${guard(amount.v, amount.sf)} ${u} × ${guard(concIn.v, concIn.sf)} ${su.text} ÷ ${guard(stock.v, stock.sf)} ${su.text} = ${guard(vStock.v, vStock.sf)} ${u}`],
+			title: isVolume ? "Volume of stock" : "Mass of stock",
+			formula: `c(stock) × ${q}(stock) = c × ${q}, so ${q}(stock) = ${q} × c ÷ c(stock)`,
+			work: [`${q}(stock) = ${guard(amount.v, amount.sf)} ${u} × ${guard(concIn.v, concIn.sf)} ${su.text} ÷ ${guard(stock.v, stock.sf)} ${su.text} = ${guard(vStock.v, vStock.sf)} ${u}`],
 		});
 		const stockTyped = pctJoin(stockText, stockUnitText);
 		given.push(`Stock: ${stockTyped}`);
 		rows.push({ label: "Stock", value: stockTyped, source: "given" });
-		rows.push({ label: "Stock to measure", value: `${fmt(vStock)} ${u}`, source: "calculated" });
+		rows.push({ label: isVolume ? "Stock to measure" : "Stock to weigh", value: `${fmt(vStock)} ${u}`, source: "calculated" });
 		const how = isVolume ? `add water up to a total volume of ${amountTyped}` : `add water to a total mass of ${amountTyped}`;
 		return {
 			title: "Prepare from a stock solution",
-			relation: "c(stock) × V(stock) = c × V",
+			relation: isVolume ? "c(stock) × V(stock) = c × V" : "c(stock) × m(stock) = c × m",
 			rows,
 			explanation: {
 				given,
 				steps,
-				answers: [`Measure ${fmt(vStock)} ${u} of the ${stockTyped} stock and ${how}`],
+				answers: [`${isVolume ? "Measure" : "Weigh"} ${fmt(vStock)} ${u} of the ${stockTyped} stock and ${how}`],
 				sigFigs: sigFigNote(leastOf([
 					{ label: "amount", text: amountTyped, sf: amount.sf },
 					{ label: "concentration", text: concTyped, sf: conc.sf },
@@ -449,7 +466,9 @@ export const concentrationBlock: BlockType<FormulaResult> = {
 				if (a.unknown) throw new ChemError("This block works out every concentration it can, so no ? is needed");
 				if (got[n]) throw new ChemError(`${n} is given more than once`);
 				if (a.value!.v <= 0) throw new ChemError(`The ${n} amount must be greater than zero`);
-				const { unitText, unit, rest } = unitAndRest(a.rest);
+				const { unitText, unit, rest } = unitAndRest(a.rest, (u) =>
+					n === "density" ? hasDims(u, DIMS.massPerVolume) : [DIMS.mass, DIMS.volume, DIMS.amount].some((d) => hasDims(u, d)),
+				);
 				const dims = hasDims(unit, DIMS.mass) ? "mass" : hasDims(unit, DIMS.volume) ? "volume" : hasDims(unit, DIMS.amount) ? "amount" : hasDims(unit, DIMS.massPerVolume) ? "density" : null;
 				if (n === "density" && dims !== "density") throw new ChemError("Give the density as mass per volume, like 1.04 g/mL");
 				if (n !== "density" && (dims === null || dims === "density")) throw new ChemError(`Give the ${n} as a mass, volume or amount`);
