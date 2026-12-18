@@ -2,6 +2,9 @@ import { ChemError, Species, balance, formatChem, molarMass, parseSpecies } from
 import { Explanation, Step, exactMass, explanationMarkdown, guard } from "./steps";
 import { Amount, StoichResult, formatSig, stoichiometry } from "./stoich";
 import { literal, parseUnit } from "./units";
+import { BlockIssue, BlockType, isBlank, msg } from "./blockkit";
+import { gasBlock } from "./gases";
+import { concentrationBlock, dilutionBlock, prepareBlock } from "./solutions";
 
 // Calculation blocks: a ```chem block that holds a reaction plus amounts becomes a
 // worked calculation. Pure logic only; rendering lives in blockview.ts.
@@ -10,20 +13,7 @@ import { literal, parseUnit } from "./units";
 // its text into a result. A block no type claims renders as formatted lines, the
 // way every ```chem block did before.
 
-export interface BlockIssue {
-	/** 0-based line in the block, or null for the block as a whole. */
-	line: number | null;
-	message: string;
-	/** "error" stops the calculation; "warning" doesn't. */
-	level: "error" | "warning";
-}
-
-export interface BlockType<R> {
-	id: string;
-	/** Does this type handle the block? Cheap, no calculation. */
-	detect(lines: string[]): boolean;
-	run(lines: string[]): { result: R | null; issues: BlockIssue[] };
-}
+export type { BlockIssue, BlockType } from "./blockkit";
 
 // ---------------------------------------------------------------------------
 // Stoichiometry block
@@ -35,7 +25,6 @@ const AMOUNT_RE =
 const ARROW_RE = /<=>|<->|-->|->|⇌|↔|→|⟶/;
 
 export const isAmountLine = (line: string) => AMOUNT_RE.test(line);
-const isBlank = (line: string) => !line.trim() || /^\s*(%%|\/\/)/.test(line);
 
 export interface StoichBlockRow {
 	label: string;
@@ -289,7 +278,6 @@ export const stoichBlock: BlockType<StoichBlockResult> = {
 	},
 };
 
-const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // ---------------------------------------------------------------------------
 // Worked steps
@@ -407,7 +395,7 @@ const sigFigsOf = (typed: string) => literal(typed.split(" ")[0]).sf;
 // ---------------------------------------------------------------------------
 
 /** Every calculation block type, in the order they're tried. */
-export const BLOCK_TYPES: BlockType<unknown>[] = [stoichBlock];
+export const BLOCK_TYPES: BlockType<unknown>[] = [stoichBlock, prepareBlock, dilutionBlock, gasBlock, concentrationBlock];
 
 export function detectBlockType(source: string): BlockType<unknown> | null {
 	const lines = splitLines(source);

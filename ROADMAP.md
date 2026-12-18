@@ -12,7 +12,7 @@ Versions stay on 0.4.x until 0.4.9, then move to 0.5.0. The version numbers belo
 - **Later**: worth doing once the earlier work is stable
 - **Not planned**: considered and left out, with the reason
 
-## 0.4.4: Scientific accuracy and validation (Done, not yet released)
+## 0.4.4: Scientific accuracy and validation (Released)
 
 Every item from the independent review was checked against the code before anything changed.
 
@@ -39,7 +39,7 @@ Audit results with no change needed:
 - Property-based tests (fast-check) ran thousands of random cases for balancing, rounding, conversions and stoichiometry and found no failures.
 - No leaked listeners or timers. DOM listeners live on elements that are discarded with their modal or view.
 
-## 0.4.5: Interactive chemistry blocks (Next)
+### Interactive chemistry blocks (shipped early, in 0.4.4)
 
 Write a reaction and what you have, and the block shows the whole calculation:
 
@@ -58,19 +58,23 @@ actual H2O = 30.1 g
 - **Where it works:** Reading view, Live Preview, light and dark themes, and mobile. The block recalculates whenever its text changes, and the note's Markdown is never rewritten.
 - **Code layout:** blocks are dispatched through a small registry of block types. Each type has a pure parse-and-calculate step and a renderer, so new kinds of block (dilution, ICE, gas laws) plug in without touching the others.
 
-### Step-by-step explanations (starts in 0.4.5, grows in each release)
+### Step-by-step explanations (started in 0.4.4, grows in each release)
 
 A small, UI-free model of a worked calculation: given values, formula, substitution, intermediate results kept at full precision, the rounded answer, and the sig-fig reasoning. It renders to the panel and to Markdown. The chemistry blocks use it first, then the stoichiometry modal and the units calculator.
 
-## 0.4.6: Solutions and gases (Planned)
+## 0.4.5: Solutions and gases (Done, not yet released)
 
-- **Dilution:** M₁V₁ = M₂V₂, solving for any one unknown, with units converted automatically.
-- **Concentration:** molarity, molality (needs the solvent mass, never assumed), mass %, volume %, and ppm/ppb. For dilute aqueous solutions, ppm by mass is approximately mg/L, and that assumption will be stated.
-- **Solution preparation:** "make 250.0 mL of 0.100 M NaCl" gives the mass to weigh out.
-- **Gas laws (my suggestion):** PV = nRT and the combined gas law, with unit tracking. These come up in every general-chemistry course, and the unit engine already does most of the work.
-- **Constants in the calculator (my suggestion):** `R`, `NA`, `F`, `h` and `c` usable in expressions with their units, and a searchable constants reference. The values come from one CODATA table that the symbol menu also uses.
+All of these are `chem` block types that plug into the block registry, and every one shows its worked steps through the shared explanation model.
 
-## 0.4.7: Acids and bases (Planned)
+- **Dilution:** M₁V₁ = M₂V₂ (or C₁V₁ = C₂V₂), solving for whichever value is marked `?`, with units converted automatically. Molarity, mass per volume, %, ppm and ppb all work, but both concentrations must be the same kind. Concentrating instead of diluting gives a warning.
+- **Concentration:** molarity, molality (needs the solvent mass, never assumed), mass %, volume %, ppm/ppb and mole fraction, from `solute`, `solvent`, `solution` and `density` lines. Without a density, ppm is approximated as mg/L, and the block says so.
+- **Solution preparation:** "make 250.0 mL of 0.100 M NaCl" gives the mass to weigh out, including hydrates. It also works from a stock solution, and for % (w/w), % (w/v) and % (v/v).
+- **Gas laws:** PV = nRT with the R that matches the pressure unit, and the combined gas law. Quantities left out on both sides are held constant, which covers Boyle's, Charles's, Gay-Lussac's and Avogadro's laws. Temperatures are converted to kelvin, keeping their decimal places.
+- **Constants:** `R` (in four unit sets), `NA`, `F`, `h`, `c`, `kB`, `qe`, `Vm`, `amu` and `me` can be used in calculator expressions, and there's a searchable constants reference. The values come from one CODATA 2022 table that the symbol menu also uses. Constants that are exact by the 2019 SI definitions never limit sig figs.
+
+Still to do: units inside calculator expressions (today a constant is used in the units the explanation shows), and solving gas density and molar mass (PM = dRT).
+
+## 0.4.6: Acids and bases (Planned)
 
 - **Quantities:** pH, pOH, [H⁺], [OH⁻], Ka, Kb, pKa and pKb, converting between any of them.
 - **Strong acids and bases:** these include very dilute solutions, where water's own H⁺ matters. For example, 10⁻⁸ M HCl has a pH of about 6.98, not 8.
@@ -79,18 +83,22 @@ A small, UI-free model of a worked calculation: given values, formula, substitut
 - **Ka values:** a small table of common acids with sources, and any value can be overridden. Polyprotic acids show each step. Full polyprotic speciation comes later.
 - **Temperature:** Kw = 1.0 × 10⁻¹⁴ is stated as valid at 25 °C.
 
-## 0.4.8: Equilibrium (Planned)
+## 0.4.7: Equilibrium (Planned)
 
 - **ICE tables:** as a `chem` block type, for any stoichiometry. The equilibrium extent is solved numerically on a bounded interval, so cubic and higher cases are exact, with no approximation.
 - **Q and K:** the reaction quotient, and the direction the reaction shifts.
 - **Kc and Kp:** converted using Δn of gases only.
 - **Export:** the table can be exported as Markdown.
 
-## 0.4.9: Redox and validation (Planned)
+## 0.4.8: Redox and validation (Planned)
 
 - **Oxidation states:** assigned by rules, including the exceptions: peroxides, superoxides and metal hydrides. Mixed states are shown as averages, such as Fe +8/3 in Fe₃O₄. Organic carbon is reported per formula, not per atom.
 - **Half-reactions:** balanced in acidic or basic solution by adding H₂O, H⁺ or OH⁻ and e⁻, with each step shown. The existing balancer already handles full ionic equations.
 - **Validation:** limited to `chem` blocks and `` `ce:` `` inline code. It flags unbalanced equations, charge imbalance, unknown elements and ambiguous charges, with quick fixes. There's a setting for it, which is on by default. Validation is never applied to ordinary prose, because ordinary text such as "acid-base", "CO2-neutral" or "pH 7" would set off false alarms.
+
+## 0.4.9: Fixes and polish
+
+Left free for fixes and polish before 0.5.0.
 
 ## 0.5.0: Molecular structure (Planned, limited scope on purpose)
 

@@ -1,5 +1,6 @@
 import { ChemError, molarMass } from "./chem";
 import { sigFigs, formatSig, roundDecimal } from "./stoich";
+import { CONSTANTS, PhysicalConstant, constantByName, describeConstant } from "./constants";
 
 // Significant-figure arithmetic and unit conversion.
 //
@@ -104,7 +105,7 @@ const withLsd = (v: number, lsd: number, rule: Rule): SigValue => ({ v, lsd, sf:
 // Expression evaluator: + − × ÷ ^ ( ), log, ln, sqrt, exp
 // ---------------------------------------------------------------------------
 
-type Tok = { t: "num"; text: string } | { t: "op"; v: string } | { t: "fn"; v: string } | { t: "(" } | { t: ")" };
+type Tok = { t: "num"; text: string } | { t: "op"; v: string } | { t: "fn"; v: string } | { t: "const"; c: PhysicalConstant } | { t: "(" } | { t: ")" };
 
 function tokenize(src: string): Tok[] {
 	const out: Tok[] = [];
@@ -125,6 +126,14 @@ function tokenize(src: string): Tok[] {
 		if (fn) {
 			out.push({ t: "fn", v: fn[0] === "√" ? "sqrt" : fn[0].toLowerCase() });
 			s = s.slice(fn[0].length);
+			continue;
+		}
+		const word = /^[A-Za-z_]+/.exec(s);
+		if (word && word[0] !== "x") {
+			const c = constantByName(word[0]);
+			if (!c) throw new ChemError(`Unknown name "${word[0]}". Constants you can use: ${CONSTANTS.map((k) => k.key).join(", ")}`);
+			out.push({ t: "const", c });
+			s = s.slice(word[0].length);
 			continue;
 		}
 		const sup = /^[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/.exec(s);
@@ -163,7 +172,7 @@ function evaluate(src: string): SigValue {
 	}
 	function term(): SigValue {
 		let left = unary();
-		while (isOp("*") || isOp("/") || peek()?.t === "(" || peek()?.t === "fn") {
+		while (isOp("*") || isOp("/") || peek()?.t === "(" || peek()?.t === "fn" || peek()?.t === "const") {
 			const op = isOp("*") || isOp("/") ? (toks[i++] as { v: string }).v : "*";
 			const right = unary();
 			if (op === "/" && right.v === 0) throw new ChemError("Can't divide by zero");
@@ -209,6 +218,7 @@ function evaluate(src: string): SigValue {
 			if (t.text === "10" && isOp("^")) return exact(10);
 			return literal(t.text);
 		}
+		if (t.t === "const") return t.c.exact ? exact(t.c.value) : withSf(t.c.value, t.c.sigFigs, "multiply");
 		if (t.t === "(") {
 			const x = expr();
 			if (toks[i++]?.t !== ")") throw new ChemError("Missing )");
@@ -529,6 +539,7 @@ export function calculate(input: string): CalcResult {
 
 	const r = evaluate(text);
 	const ans = formatValue(r);
+	const used = [...new Map(tokenize(text).flatMap((t) => (t.t === "const" ? [[t.c.key, t.c] as const] : []))).values()];
 	const sf = isFinite(r.sf) ? (r.rule === "add" || r.rule === "log" ? sigCount(ans) : r.sf) : null;
 	return {
 		kind: "arithmetic",
@@ -538,8 +549,11 @@ export function calculate(input: string): CalcResult {
 		explanation: [
 			RULES[r.rule],
 			sf && r.rule !== "log" ? `Answer: ${plural(sf, "sig fig")}.` : "",
-			r.rule === "multiply" && /(?:^|[^\d.])[1-9]\d?(?![\d.]|\s*[x×*·]\s*10)/.test(text.replace(/\^\s*-?\d+/g, ""))
+			r.rule === "multiply" && /(?:^|[^\d.])[1-9]\d?(?![\d.]|\s*[x×*·]\s*10)/.test(text.replace(/\^\s*-?\d+|[eE][+-]?\d+/g, ""))
 				? "Whole numbers like 2 count as written (2 = 1 sig fig). If one is exact, like a count or a coefficient, write it as 2.000 so it doesn't limit the answer."
+				: "",
+			used.length
+				? `Constants: ${used.map(describeConstant).join("; ")}. Exact constants don't limit sig figs. Expressions don't carry units, so each constant is in the units shown.`
 				: "",
 		]
 			.filter(Boolean)
