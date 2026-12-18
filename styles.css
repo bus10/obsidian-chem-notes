@@ -119,6 +119,8 @@
 .chem-calc-table th:first-child { text-align: left; }
 .chem-calc-table thead th { color: var(--text-muted); font-weight: var(--font-medium); }
 .chem-calc-table tr.is-limiting th { color: var(--text-accent); }
+.chem-calc .chem-calc-values td { text-align: left; }
+.chem-calc-values tr.is-calculated td:nth-child(2) { color: var(--text-accent); font-weight: var(--font-semibold); }
 .chem-calc-tag {
   margin-left: var(--size-4-2);
   padding: 0 var(--size-4-1);

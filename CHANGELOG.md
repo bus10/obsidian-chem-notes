@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.5
+
+- New: dilution blocks. `M1 = 2.00 M`, `V1 = ?`, `M2 = 0.500 M`, `V2 = 250.0 mL` solves M₁V₁ = M₂V₂ for the value marked `?`, in M, mM, g/L, %, ppm or ppb, and says how to make the solution.
+- New: gas-law blocks. `P`, `V`, `n`, `T` use PV = nRT with the R that matches the pressure unit. `P1`, `V1`, `T1`, `P2`, ... use the combined gas law, which becomes Boyle's, Charles's, Gay-Lussac's or Avogadro's law when a quantity is left out. Temperatures in °C and °F are converted to kelvin, and amounts can be given or asked for in grams with a formula.
+- New: solution preparation. `make 250.0 mL of 0.100 M NaCl` gives the mass to weigh. Also works from a stock (`from 6.00 M`), and for % (w/w), % (w/v) and % (v/v).
+- New: concentration blocks. From `solute`, `solvent`, `solution` and `density` lines, the block works out molarity, molality, mass %, volume %, ppm, ppb and mole fraction. Molality needs the solvent's mass and never assumes one. When ppm is estimated as mg/L, the block says so.
+- New: physical constants (`R`, `Ratm`, `NA`, `F`, `h`, `c`, `kB` and more) can be used in the units calculator, and "Insert a physical constant" opens a searchable list. The values come from one CODATA 2022 table that the symbol menu also uses. Constants that are exact by definition never limit sig figs.
+- Units calculator: numbers in e-notation, such as `1.0e-9`, no longer set off the "whole numbers count as written" hint.
+
 ## 0.4.4
 
 - New: calculation blocks. A ```` ```chem ```` block with a reaction and amounts (`H2 = 4.00 g`, `O2 = 16.0 g`, optionally `actual H2O = 15.2 g`) shows the balanced equation, molar masses, moles, limiting reactant, excess left over, theoretical and percent yield, worked steps with the sig-fig reasoning, and a copy-as-Markdown button. Works in Reading view and Live Preview, recalculates as you edit, and leaves the note text alone. Blocks without amounts render as before. Can be turned off in settings.

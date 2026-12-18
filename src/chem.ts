@@ -1,4 +1,5 @@
 import { ATOMIC_MASS, ELEMENT_BY_SYMBOL } from "./elements";
+import { CONSTANTS } from "./constants";
 
 // ---------------------------------------------------------------------------
 // Unicode sub/superscript maps
@@ -602,18 +603,8 @@ export const SNIPPETS: Snippet[] = [
 	{ key: "approx", insert: "≈", desc: "approximately" },
 	{ key: "x", insert: "×", desc: "times (6.02 × 10²³)" },
 	{ key: "e10", insert: "× 10", desc: "scientific notation (then type ^23)" },
-	{ key: "NA", insert: "6.022 × 10²³ mol⁻¹", desc: "Avogadro's number" },
-	{ key: "R", insert: "8.314 J/(mol·K)", desc: "gas constant (energy)" },
-	{ key: "Ratm", insert: "0.08206 L·atm/(mol·K)", desc: "gas constant (L·atm)" },
-	{ key: "F", insert: "96,485 C/mol", desc: "Faraday constant" },
-	{ key: "c", insert: "2.998 × 10⁸ m/s", desc: "speed of light" },
-	{ key: "h", insert: "6.626 × 10⁻³⁴ J·s", desc: "Planck's constant" },
 	{ key: "Kw", insert: "Kw = 1.0 × 10⁻¹⁴", desc: "water ion product at 25 °C" },
 	{ key: "config", insert: ";config ", desc: "electron configuration (;config Fe, ;config Fe3+)" },
-	{ key: "kB", insert: "1.381 × 10⁻²³ J/K", desc: "Boltzmann constant" },
-	{ key: "qe", insert: "1.602 × 10⁻¹⁹ C", desc: "elementary charge" },
-	{ key: "amu", insert: "1.661 × 10⁻²⁷ kg", desc: "atomic mass unit" },
-	{ key: "Vm", insert: "22.414 L/mol", desc: "molar volume of a gas at STP (0 °C, 1 atm)" },
 	{ key: "atm", insert: "1 atm = 760 mmHg = 101.325 kPa", desc: "pressure conversions" },
 	{ key: "lambda", insert: "λ", desc: "wavelength" },
 	{ key: "nu", insert: "ν", desc: "frequency" },
@@ -627,6 +618,7 @@ export const SNIPPETS: Snippet[] = [
 	{ key: "dminus", insert: "δ⁻", desc: "partial negative" },
 	{ key: "M", insert: "mol/L", desc: "molarity units" },
 	{ key: "gmol", insert: "g/mol", desc: "molar mass units" },
+	...CONSTANTS.map((c) => ({ key: c.key, insert: c.short, desc: c.name })),
 ];
 
 // ---------------------------------------------------------------------------
