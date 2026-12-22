@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.6
+
+- New: acid–base blocks. `HCl = 0.0250 M` with `pH = ?` gives the pH, pOH, [H⁺] and [OH⁻] of a strong or weak acid or base, by formula or name. Sodium, potassium and ammonium salts are read as their ion.
+- Weak acids and bases use the exact quadratic. The x ≪ C shortcut and its 5% check are shown as a teaching step and never used for the answer. Polyprotic acids and bases show each step.
+- Very dilute solutions include water's own H⁺ and OH⁻, so 1.0 × 10⁻⁸ M HCl has a pH of 6.98, not 8.
+- New: conversions between pH, pOH, [H⁺] and [OH⁻], and between Kₐ, Kb, pKₐ and pKb.
+- New: buffers with Henderson–Hasselbalch, solving for the pH, the pKₐ or either concentration. The block warns when the base-to-acid ratio is outside 0.1 to 10, and when the full equilibrium gives a different pH.
+- New: working back from a pH to Kₐ, Kb or a concentration.
+- A table of Kₐ and Kb values at 25 °C, with sources shown in the block. Any value can be overridden with a `Ka`, `Kb`, `pKa` or `pKb` line, and `Kw` can be set for other temperatures.
+- Worked steps no longer show some large whole numbers in e-notation.
+
 ## 0.4.5
 
 - New: dilution blocks. `M1 = 2.00 M`, `V1 = ?`, `M2 = 0.500 M`, `V2 = 250.0 mL` solves M₁V₁ = M₂V₂ for the value marked `?`, in M, mM, g/L, %, ppm or ppb, and says how to make the solution.

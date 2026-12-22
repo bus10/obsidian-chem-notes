@@ -3,6 +3,7 @@ import { Explanation, Step, exactMass, explanationMarkdown, guard } from "./step
 import { Amount, StoichResult, formatSig, stoichiometry } from "./stoich";
 import { literal, parseUnit } from "./units";
 import { BlockIssue, BlockType, isBlank, msg } from "./blockkit";
+import { acidBlock } from "./acids";
 import { gasBlock } from "./gases";
 import { concentrationBlock, dilutionBlock, prepareBlock } from "./solutions";
 
@@ -395,7 +396,7 @@ const sigFigsOf = (typed: string) => literal(typed.split(" ")[0]).sf;
 // ---------------------------------------------------------------------------
 
 /** Every calculation block type, in the order they're tried. */
-export const BLOCK_TYPES: BlockType<unknown>[] = [stoichBlock, prepareBlock, dilutionBlock, gasBlock, concentrationBlock];
+export const BLOCK_TYPES: BlockType<unknown>[] = [stoichBlock, prepareBlock, dilutionBlock, gasBlock, concentrationBlock, acidBlock];
 
 export function detectBlockType(source: string): BlockType<unknown> | null {
 	const lines = splitLines(source);

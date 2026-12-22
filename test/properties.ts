@@ -6,6 +6,7 @@ import { balance, formatChem, liveConvert, parseSpecies, ChemError, Species } fr
 import { formatSig, parseNumber, sigFigs, stoichiometry, Amount } from "../src/stoich";
 import { calculate } from "../src/units";
 import { splitLines, stoichBlock } from "../src/calcblock";
+import { acidBlock, meanLost, solveH } from "../src/acids";
 import { gasBlock } from "../src/gases";
 import { dilutionBlock } from "../src/solutions";
 
@@ -675,6 +676,90 @@ prop(
 		check(close(Number(sig(M1)) * v1, Number(sig(M2)) * Number(sig(V2)), 1e-9), `${M1} × ${v1} vs ${M2} × ${V2}`);
 	}),
 	200,
+);
+
+const pAnswer = (lines: string[], label = "pH"): number => {
+	const r = acidBlock.run(splitLines(lines.join("\n")));
+	check(r.result !== null, `${lines.join(" | ")}: ${r.issues.map((x) => x.message).join("; ")}`);
+	const a = r.result!.explanation.answers.find((x) => x.startsWith(`${label} = `));
+	check(a !== undefined, `no ${label} in ${r.result!.explanation.answers.join("; ")}`);
+	return Number(a!.slice(label.length + 3).replace("−", "-"));
+};
+const pRange = (min: number, max: number) => positive(min, max).map((p) => 10 ** -p);
+const sci = (x: number) => x.toExponential(11);
+const KW12 = "Kw = 1.00000000000e-14";
+
+prop(
+	"acids: the solved [H⁺] satisfies the charge balance, and more acid never raises the pH",
+	fc.property(pRange(0, 9), pRange(-1, 13), pRange(0, 6), (c, k1, drop) => {
+		const k = [k1, k1 * drop];
+		const h = solveH([{ c, k, start: 0, strong: 0 }], 1e-14);
+		const left = h - 1e-14 / h;
+		const right = c * meanLost(h, k);
+		check(Math.abs(left - right) <= 1e-9 * (h + 1e-14 / h + right), `${left} vs ${right}`);
+		check(solveH([{ c: c * 2, k, start: 0, strong: 0 }], 1e-14) >= h * (1 - 1e-12), "doubling the acid raised the pH");
+	}),
+);
+
+prop(
+	"acids: a weak acid's pH matches the cubic that includes water",
+	fc.property(pRange(0, 8), pRange(1, 12), (c, ka) => {
+		const ph = pAnswer([`HA = ${sci(c)} M`, `Ka = ${sci(ka)}`, KW12, "pH = ?"]);
+		const h = 10 ** -ph;
+		// h³ + Ka·h² − (Kw + Ka·C)h − Ka·Kw = 0 changes sign within the tolerance the block allows.
+		const f = (x: number) => x ** 3 + ka * x * x - (1e-14 + ka * c) * x - ka * 1e-14;
+		check(f(h * 10 ** -0.0051) <= 0 && f(h * 10 ** 0.0051) >= 0, `pH ${ph} for C = ${c}, Ka = ${ka}`);
+	}),
+);
+
+prop(
+	"acids: a base with Kb is the mirror image of an acid with Ka",
+	fc.property(pRange(0, 7), pRange(1, 12), (c, k) => {
+		const ph = pAnswer([`HA = ${sci(c)} M`, `Ka = ${sci(k)}`, KW12, "pH = ?"]);
+		const poh = pAnswer([`B = ${sci(c)} M`, `Kb = ${sci(k)}`, KW12, "pOH = ?"], "pOH");
+		check(Math.abs(ph - poh) < 1e-8, `${ph} vs ${poh}`);
+	}),
+);
+
+prop(
+	"acids: strong acid pH includes water and never passes neutral",
+	fc.property(pRange(0, 12), (c) => {
+		const ph = pAnswer([`HCl = ${sci(c)} M`, KW12, "pH = ?"]);
+		const exact = -Math.log10((c + Math.sqrt(c * c + 4e-14)) / 2);
+		check(ph <= 7 + 1e-9 && Math.abs(ph - exact) < 0.0051, `${ph} vs ${exact}`);
+	}),
+);
+
+prop(
+	"acids: pH to pOH and back returns the pH",
+	fc.property(positive(0, 14), (p) => {
+		const typed = p.toFixed(8);
+		const poh = pAnswer([`pH = ${typed}`, KW12, "pOH = ?"], "pOH");
+		check(Math.abs(pAnswer([`pOH = ${poh.toFixed(8)}`, KW12, "pH = ?"]) - Number(typed)) < 1e-7, `${typed}: ${poh}`);
+	}),
+);
+
+prop(
+	"acids: Ka found from a pH gives that pH back",
+	fc.property(pRange(0, 3), pRange(2, 8), (c, ka) => {
+		const ph = pAnswer([`HA = ${sci(c)} M`, `Ka = ${sci(ka)}`, KW12, "pH = ?"]);
+		const r = acidBlock.run(splitLines([`HA = ${sci(c)} M`, `pH = ${ph.toFixed(11)}`, KW12, "Ka = ?"].join("\n")));
+		check(r.result !== null, r.issues.map((x) => x.message).join("; "));
+		const back = answerNumber(r.result!.explanation.answers[0]);
+		check(Math.abs(Math.log10(back / ka)) < 0.03, `${back} vs ${ka}`);
+	}),
+);
+
+prop(
+	"buffers: solving for the base gives a mixture with the pH asked for",
+	fc.property(positive(0.01, 1), positive(3, 11), positive(-0.9, 0.9), (c, pka, shift) => {
+		const ph = (pka + shift).toFixed(8);
+		const lines = [`HA = ${sci(c)} M`, `pKa = ${pka.toFixed(8)}`];
+		const r = acidBlock.run(splitLines([...lines, `pH = ${ph}`, "A- = ?"].join("\n")));
+		check(r.result !== null, r.issues.map((x) => x.message).join("; "));
+		const base = answerNumber(r.result!.explanation.answers[0]);
+		check(Math.abs(pAnswer([...lines, `A- = ${sci(base)} M`, "pH = ?"]) - Number(ph)) < 1e-6, `${base}`);
+	}),
 );
 
 async function main(): Promise<number> {

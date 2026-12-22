@@ -71,6 +71,24 @@ Fe2+ = 0.100 mol
 Ce4+ = 0.0500 mol
 ```
 
+Weak acid, buffer and a very dilute strong acid:
+
+```chem
+CH3COOH = 0.100 M
+pH = ?
+```
+
+```chem
+CH3COOH = 0.10 M
+CH3COONa = 0.15 M
+pH = ?
+```
+
+```chem
+HCl = 1.0e-8 M
+pH = ?
+```
+
 ## Rendered blocks
 
 ```chem

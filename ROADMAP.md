@@ -74,14 +74,17 @@ All of these are `chem` block types that plug into the block registry, and every
 
 Still to do: units inside calculator expressions (today a constant is used in the units the explanation shows), and solving gas density and molar mass (PM = dRT).
 
-## 0.4.6: Acids and bases (Planned)
+## 0.4.6: Acids and bases (Done, not yet released)
 
-- **Quantities:** pH, pOH, [H⁺], [OH⁻], Ka, Kb, pKa and pKb, converting between any of them.
-- **Strong acids and bases:** these include very dilute solutions, where water's own H⁺ matters. For example, 10⁻⁸ M HCl has a pH of about 6.98, not 8.
-- **Weak acids and bases:** solved with the exact quadratic. The x ≪ C approximation and the 5% check are shown as a teaching step, and are never used silently.
-- **Buffers:** Henderson–Hasselbalch, with a warning when the acid-to-base ratio is outside 0.1–10 or the concentrations are too low for the approximation.
-- **Ka values:** a small table of common acids with sources, and any value can be overridden. Polyprotic acids show each step. Full polyprotic speciation comes later.
-- **Temperature:** Kw = 1.0 × 10⁻¹⁴ is stated as valid at 25 °C.
+- **Quantities:** pH, pOH, [H⁺] and [OH⁻] convert between each other, and so do Kₐ, Kb, pKₐ and pKb.
+- **Strong acids and bases:** these include very dilute solutions, where water's own H⁺ matters. For example, 1.0 × 10⁻⁸ M HCl has a pH of 6.98, not 8.
+- **Weak acids and bases:** solved with the exact quadratic. The x ≪ C approximation and the 5% check are shown as a teaching step, and are never used silently. Every answer is checked against the full charge balance, which takes over when water or a later ionization step changes the pH.
+- **Buffers:** Henderson–Hasselbalch, solving for any of its four quantities, with a warning when the base-to-acid ratio is outside 0.1–10 or the full equilibrium gives a different pH.
+- **Working back:** Kₐ or Kb from a pH, and the concentration that gives a pH.
+- **Kₐ values:** a small table of common acids and bases with sources, and any value can be overridden. Polyprotic acids show each step.
+- **Temperature:** Kw = 1.0 × 10⁻¹⁴ is stated as valid at 25 °C. A `Kw` line sets it for other temperatures.
+
+Still to do: full polyprotic speciation (the concentration of every form at a given pH), neutralization and titrations, and mixtures other than a conjugate pair.
 
 ## 0.4.7: Equilibrium (Planned)
 
