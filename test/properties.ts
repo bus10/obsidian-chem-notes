@@ -6,6 +6,8 @@ import { balance, formatChem, liveConvert, parseSpecies, ChemError, Species } fr
 import { formatSig, parseNumber, sigFigs, stoichiometry, Amount } from "../src/stoich";
 import { calculate } from "../src/units";
 import { splitLines, stoichBlock } from "../src/calcblock";
+import { gasBlock } from "../src/gases";
+import { dilutionBlock } from "../src/solutions";
 
 const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
 const seed = env.FC_SEED ? Number(env.FC_SEED) : undefined;
@@ -615,6 +617,64 @@ prop(
 		check(result!.limiting === want.limiting, `${lines.join(" | ")}: limiting ${result!.limiting} vs ${want.limiting}`);
 		result!.rows.forEach((row, i) => check(close(row.changeMol, want.rows[i].changeMol, 1e-9), `${row.label}: ${row.changeMol} vs ${want.rows[i].changeMol}`));
 	}),
+);
+
+// ---------------------------------------------------------------------------
+// Gas laws and dilution
+// ---------------------------------------------------------------------------
+
+const SUPS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+/** The number in an answer like "V₂ = 4.66667 L" or "n = 1.20000 × 10⁻⁵ mol". */
+function answerNumber(answer: string): number {
+	const m = /=\s*([\d.]+)(?: × 10([⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+))?/.exec(answer);
+	if (!m) throw new Error(`no number in ${answer}`);
+	const e = m[2] ? Number([...m[2]].map((c) => (c === "⁻" ? "-" : SUPS.indexOf(c))).join("")) : 0;
+	return Number(m[1]) * 10 ** e;
+}
+const sig = (x: number) => x.toPrecision(12);
+const positive = (min: number, max: number) => fc.double({ min, max, noNaN: true });
+const gasAnswer = (lines: string[]) => {
+	const r = gasBlock.run(splitLines(lines.join("\n")));
+	check(r.result !== null, `${lines.join(" | ")}: ${r.issues.map((x) => x.message).join("; ")}`);
+	return answerNumber(r.result!.explanation.answers[0]);
+};
+
+prop(
+	"gases: solving PV = nRT for each quantity in turn gives back the values used",
+	fc.property(positive(0.01, 100), positive(0.001, 100), positive(10, 2000), (P, n, T) => {
+		const V = Number(sig((n * 0.08205736608095968 * T) / P));
+		const vals = { P: `${sig(P)} atm`, V: `${sig(V)} L`, n: `${sig(n)} mol`, T: `${sig(T)} K` };
+		const nums = { P, V, n, T };
+		for (const q of ["P", "V", "n", "T"] as const) {
+			const lines = (Object.keys(vals) as (keyof typeof vals)[]).map((k) => (k === q ? `${k} = ?` : `${k} = ${vals[k]}`));
+			const got = gasAnswer(lines);
+			check(close(got, Number(sig(nums[q])), 1e-10), `${q}: ${got} vs ${nums[q]}`);
+		}
+	}),
+	100,
+);
+
+prop(
+	"gases: the combined gas law agrees with PV = nRT at both states",
+	fc.property(positive(0.1, 10), positive(0.1, 100), positive(100, 1000), positive(0.1, 10), positive(100, 1000), (P1, V1, T1, P2, T2) => {
+		const v2 = gasAnswer([`P1 = ${sig(P1)} kPa`, `V1 = ${sig(V1)} L`, `T1 = ${sig(T1)} K`, `P2 = ${sig(P2)} kPa`, `T2 = ${sig(T2)} K`, "V2 = ?"]);
+		const n = gasAnswer([`P = ${sig(P1)} kPa`, `V = ${sig(V1)} L`, `T = ${sig(T1)} K`, "n = ?"]);
+		const v2Ideal = gasAnswer([`P = ${sig(P2)} kPa`, `n = ${sig(n)} mol`, `T = ${sig(T2)} K`, "V = ?"]);
+		check(close(v2, v2Ideal, 1e-9), `${v2} vs ${v2Ideal}`);
+	}),
+	100,
+);
+
+prop(
+	"dilution: the volume found satisfies M₁V₁ = M₂V₂, in any volume units",
+	fc.property(positive(0.001, 20), positive(1, 5000), fc.double({ min: 0.001, max: 0.999, noNaN: true }), fc.constantFrom(["mL", 1e-3], ["L", 1], ["µL", 1e-6]), (M1, V2, ratio, [u, f]) => {
+		const M2 = M1 * ratio;
+		const r = dilutionBlock.run(splitLines([`M1 = ${sig(M1)} M`, `V1 = ? ${u}`, `M2 = ${sig(M2)} M`, `V2 = ${sig(V2)} mL`].join("\n")));
+		check(r.result !== null, r.issues.map((x) => x.message).join("; "));
+		const v1 = answerNumber(r.result!.explanation.answers[0]) * f * 1000; // mL
+		check(close(Number(sig(M1)) * v1, Number(sig(M2)) * Number(sig(V2)), 1e-9), `${M1} × ${v1} vs ${M2} × ${V2}`);
+	}),
+	200,
 );
 
 async function main(): Promise<number> {

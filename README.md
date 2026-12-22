@@ -87,6 +87,11 @@ superoxide), the single-atom ion is used and a note says how to write the other.
     `0.100 M NaCl to g/L` = 5.84 g/L. Understands SI prefixes, L, M, atm, torr, mmHg, bar,
     psi, cal, eV, Å, °C, °F, inches, pounds and more. `123456 to 3 sf` just rounds.
 
+  Physical constants work in calculations: `R`, `Ratm`, `NA`, `F`, `h`, `c`, `kB` and more, so
+  `h * c / 500e-9` gives the energy of a 500 nm photon (3.97 × 10⁻¹⁹). The defined constants are
+  exact and never limit sig figs. Calculations don't carry units, so each constant is in the units
+  the explanation shows. "Insert a physical constant" opens a searchable list of them.
+
   "Insert answer" puts in the result; "Insert with working" adds "25.0 mL = 0.0250 L". There's
   also a quick "Count significant figures in selection" command.
 
@@ -116,6 +121,36 @@ The copy button copies everything as Markdown. Amounts can be in g, mg, kg, mol 
 equation doesn't need to be balanced, and a single product amount works backwards to the
 reactants. Mistakes show up under the line that caused them. The note itself stays plain text, and
 the block recalculates whenever you edit it. You can turn this off in settings.
+
+**Solution and gas blocks.** The same kind of block also works out solutions and gases. Mark the
+value to find with `?`, optionally with the unit you want it in (`V2 = ? mL`):
+
+````
+```chem
+M1 = 2.00 M
+V1 = ?
+M2 = 0.500 M
+V2 = 250.0 mL
+```
+````
+
+- **Dilution**: `M1`, `V1`, `M2`, `V2` (or `C1`, `C2`), M₁V₁ = M₂V₂ for any one of them. The
+  concentrations can be in M, mM, g/L, % or ppm, as long as both are the same kind. Mass
+  fractions (% (w/w), ppm, ppb) pair with masses of solution, so `V2 = 500.0 g` there.
+- **Gas laws**: `P`, `V`, `n` and `T` use PV = nRT, with the value of R that matches your pressure
+  unit. Numbered names (`P1`, `V1`, `T1`, `P2`, ...) use the combined gas law. Anything left out on
+  both sides is held constant, so it becomes Boyle's, Charles's, Gay-Lussac's or Avogadro's law.
+  Temperatures can be in K, °C or °F, and `n = 4.40 g CO2` or `n = ? g O2` work in grams.
+- **Making a solution**: `make 250.0 mL of 0.100 M NaCl` gives the mass to weigh (hydrates
+  included). Add `from 6.00 M` to dilute a stock instead. `make 500.0 g of 5.00% NaCl`,
+  `make 250.0 mL of 0.90% (w/v) NaCl` and `make 100.0 mL of 70.0% (v/v) ethanol` work too.
+- **Concentration units**: give `solute = 5.00 g NaCl` and `solvent = 100.0 g water`, a
+  `solution = 250.0 mL` volume or mass, or a `density = 1.03 g/mL` line, and the block works
+  out every concentration it can: molarity, molality, mass %, volume %, ppm, ppb and mole
+  fraction. Molality needs the solvent's mass, which is never guessed from a volume. Without a
+  density, ppm is estimated as mg/L, and the block says so.
+
+Every block shows the worked steps and the sig-fig reasoning, and copies as Markdown.
 
 **Rendering.** A ```` ```chem ```` block without amounts shows its lines formatted, and inline code
 like `` `ce: CuSO4*5H2O` `` renders as CuSO₄·5H₂O in Live Preview and reading view. Handy if you want the

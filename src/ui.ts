@@ -1,4 +1,4 @@
-import { App, Editor, EditorPosition, EditorSuggest, EditorSuggestContext, EditorSuggestTriggerInfo, Modal, Notice, Setting, TFile } from "obsidian";
+import { App, Editor, EditorPosition, EditorSuggest, EditorSuggestContext, EditorSuggestTriggerInfo, Modal, Notice, Setting, SuggestModal, TFile } from "obsidian";
 import { ChemError, formatChem } from "./chem";
 import { ConfigResult, electronConfig } from "./config";
 import { Category, ELEMENTS, ElementInfo } from "./elements";
@@ -6,6 +6,7 @@ import { Amount, StoichResult, formatSig, stoichMarkdown, stoichiometry } from "
 import { balance } from "./chem";
 import { NameResult, UnsupportedNameError, convertName } from "./naming";
 import { CalcResult, calculate } from "./units";
+import { CONSTANTS, PhysicalConstant, constantValueText, describeConstant } from "./constants";
 
 const errMsg = (e: unknown) => (e instanceof ChemError ? e.message : (e as Error).message);
 
@@ -489,7 +490,7 @@ export class NameModal extends OneBoxModal {
 export class SigFigModal extends OneBoxModal {
 	protected title = "Units & significant figures";
 	protected placeholder = "25.0 mL to L   ·   12.0 * 3.456 / 2.1   ·   0.00250";
-	protected examples = ["0.00250", "12.0 * 3.456 / 2.1", "25.0 + 3.14159", "-log(1.0e-3)", "25.0 mL to L", "1.50 atm to kPa", "37.0 °C to K", "5.00 g NaCl to mol", "8.3145 J/(mol K) to cal/(mol K)", "123456 to 3 sf"];
+	protected examples = ["0.00250", "12.0 * 3.456 / 2.1", "25.0 + 3.14159", "-log(1.0e-3)", "25.0 mL to L", "1.50 atm to kPa", "37.0 °C to K", "5.00 g NaCl to mol", "8.3145 J/(mol K) to cal/(mol K)", "123456 to 3 sf", "h * c / 500e-9", "0.500 * Ratm * 298.15 / 1.00"];
 	protected primaryLabel = "Insert answer";
 	protected secondaryLabel = "Insert with working";
 	private last: CalcResult | null = null;
@@ -527,5 +528,37 @@ export class SigFigModal extends OneBoxModal {
 			return r.kind === "count" ? ` (${r.sigFigs} sig fig${r.sigFigs === 1 ? "" : "s"})` : r.kind === "round" ? ` ≈ ${r.answer}` : ` = ${r.answer}`;
 		}
 		return this.last.line;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Physical constants reference
+// ---------------------------------------------------------------------------
+
+/** Searchable list of constants; choosing one inserts "R = 8.314462618 J/(mol·K)". */
+export class ConstantsModal extends SuggestModal<PhysicalConstant> {
+	constructor(
+		app: App,
+		private insert: (text: string) => void,
+	) {
+		super(app);
+		this.setPlaceholder("Search constants: gas constant, Avogadro, Planck…");
+	}
+
+	getSuggestions(query: string): PhysicalConstant[] {
+		const q = query.trim().toLowerCase();
+		return CONSTANTS.filter((c) => !q || [c.key, c.name, c.symbol, c.unit, ...c.aliases].some((t) => t.toLowerCase().includes(q)));
+	}
+
+	renderSuggestion(c: PhysicalConstant, el: HTMLElement) {
+		el.createDiv({ text: describeConstant(c) });
+		el.createDiv({
+			cls: "chem-muted",
+			text: `${c.name} · in the calculator: ${[c.key, ...c.aliases].join(" or ")}${c.exact ? " · exact by definition" : " · CODATA 2022"}`,
+		});
+	}
+
+	onChooseSuggestion(c: PhysicalConstant) {
+		this.insert(`${c.symbol} = ${constantValueText(c)} ${c.unit}`);
 	}
 }

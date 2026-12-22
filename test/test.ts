@@ -1,11 +1,15 @@
 import { electronConfig } from "../src/config";
 import { detectBlockType, splitLines, stoichBlock, stoichBlockMarkdown } from "../src/calcblock";
 import { explanationMarkdown, guard } from "../src/steps";
+import { gasBlock } from "../src/gases";
+import { concentrationBlock, dilutionBlock, prepareBlock } from "../src/solutions";
+import { formulaMarkdown } from "../src/blockkit";
+import { CONSTANTS, constantByName } from "../src/constants";
 import { formulaToName, nameToFormula, convertName, UnsupportedNameError } from "../src/naming";
 import { calculate, roundSig } from "../src/units";
 import { stoichiometry, sigFigs, formatSig, stoichMarkdown } from "../src/stoich";
 import { ELEMENTS, ELEMENT_BY_SYMBOL, setMassPrecision } from "../src/elements";
-import { liveConvert, formatChem, inlineChemBody, unformatChem, balance, molarMass, parseSpecies, readBareCharge } from "../src/chem";
+import { SNIPPETS, liveConvert, formatChem, inlineChemBody, unformatChem, balance, molarMass, parseSpecies, readBareCharge } from "../src/chem";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
 	const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -427,6 +431,109 @@ eq("same formula without a state is ambiguous", block("H2O(l) -> H2O(g)\nH2O = 1
 const neg = block("H2 + O2 -> H2O\nH2 = -2.00 g\nO2 = 16.0 g");
 eq("negative amount stops the calculation", [neg.result, neg.issues.map((x) => [x.line, x.level])], [null, [[1, "error"]]]);
 eq("unrelated note line is only a warning", block("H2 + O2 -> H2O\nH2 = 2.00 g\nT = hot").issues.map((x) => x.level), ["warning"]);
+
+// ---------------------------------------------------------------------------
+// 0.4.5: constants, gas laws and solutions
+// ---------------------------------------------------------------------------
+const answers = (b: { run(l: string[]): { result: { explanation: { answers: string[] } } | null; issues: { message: string }[] } }, src: string): string[] => {
+	const r = b.run(splitLines(src));
+	return r.result ? r.result.explanation.answers : r.issues.map((x) => `ERROR ${x.message}`);
+};
+const firstIssue = (b: { run(l: string[]): { issues: { message: string }[] } }, src: string) => b.run(splitLines(src)).issues[0]?.message ?? "";
+
+// Constants
+eq("R is NA·kB exactly", constantByName("R")!.value, 6.02214076e23 * 1.380649e-23);
+eq("F is NA·e exactly", constantByName("F")!.value.toFixed(5), "96485.33212");
+eq("R in L·atm", constantByName("Ratm")!.value.toFixed(8), "0.08205737");
+eq("molar volume at 0 °C, 1 atm", constantByName("Vm")!.value.toFixed(5), "22.41397");
+eq("constant aliases", [constantByName("N_A")?.key, constantByName("k_B")?.key, constantByName("r")], ["NA", "kB", undefined]);
+eq("symbol menu uses the constants table", CONSTANTS.every((c) => SNIPPETS.some((s) => s.key === c.key && s.insert === c.short)), true);
+eq(
+	"symbol menu values agree with the table",
+	CONSTANTS.every((c) => {
+		const num = Number(c.short.replace(/,/g, "").replace(/ × 10([⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+)/, (_, e: string) => "e" + [...e].map((ch) => (ch === "⁻" ? "-" : "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(ch))).join("")).split(" ")[0]);
+		return Math.abs(num - c.value) / c.value < 1e-3;
+	}),
+	true,
+);
+eq("calculator: R × T", calculate("R * 298.15").answer, "2479.0");
+eq("calculator: photon energy", calculate("h * c / 500.e-9").answer, "3.97 × 10⁻¹⁹");
+eq("calculator: constants don't limit sig figs", calculate("NA * 0.250").sigFigs, 3);
+eq("calculator: explains constants", calculate("Ratm * 273.15").explanation.includes("0.08205736608 L·atm/(mol·K) (exact)"), true);
+eq("calculator: unknown name", errs(() => calculate("hc")), true);
+eq("calculator: x still means times", calculate("2.0 x 3.0").answer, "6.0");
+eq("calculator: e-notation isn't a whole number", calculate("2.00 * 1.0e-9").explanation.includes("Whole numbers"), false);
+
+// Gas laws
+eq("gas block detected", kind("P = 1.00 atm\nV = ?\nn = 0.500 mol\nT = 25.0 °C"), "gas");
+eq("gas values without ? stay plain", kind("P = 1.00 atm\nV = 2.00 L\nT = 300 K"), "plain");
+eq("ideal gas: volume", answers(gasBlock, "P = 1.00 atm\nV = ?\nn = 0.500 mol\nT = 25.0 °C"), ["V = 12.2 L"]);
+eq("ideal gas: moles with kPa and mL", answers(gasBlock, "P = 101.3 kPa\nV = 500. mL\nn = ?\nT = 300. K"), ["n = 0.0203 mol"]);
+eq("ideal gas: mass from a formula", answers(gasBlock, "P = 1.00 atm\nV = 22.4 L\nT = 273 K\nn = ? g O2"), ["n = 32.0 g O₂"]);
+eq("ideal gas: n given as a mass, P asked in psi", answers(gasBlock, "P = ? psi\nV = 2.00 L\nn = 4.40 g CO2\nT = 0.0 °C"), ["P = 16.5 psi"]);
+eq("ideal gas: temperature in °C", answers(gasBlock, "P = 1.00 atm\nV = 24.5 L\nn = 1.00 mol\nT = ? °C"), ["T = 25 °C"]);
+const gasR = gasBlock.run(splitLines("P = 750. torr\nV = ?\nn = 0.100 mol\nT = 300. K")).result!;
+eq("ideal gas: R matches the pressure unit", gasR.rows.find((r) => r.label === "R")?.value, "62.36359822 L·Torr/(mol·K)");
+eq("ideal gas: needs three values", firstIssue(gasBlock, "P = 1.00 atm\nV = ?\nT = 300 K"), "Give n too: PV = nRT needs three values to find the fourth");
+eq("ideal gas: below absolute zero", firstIssue(gasBlock, "P = 1.00 atm\nV = ?\nn = 1.00 mol\nT = -300 °C"), "T is at or below absolute zero");
+eq("ideal gas: wrong unit", firstIssue(gasBlock, "P = 1.00 L\nV = ?\nn = 1.00 mol\nT = 300 K"), `"L" isn't a unit of pressure`);
+eq("ideal gas: two unknowns", firstIssue(gasBlock, "P = ?\nV = ?\nn = 1.00 mol\nT = 300 K"), "Mark only one value with ?");
+eq("combined gas law", answers(gasBlock, "P1 = 1.00 atm\nV1 = 2.00 L\nT1 = 300. K\nP2 = 0.500 atm\nT2 = 350. K\nV2 = ?"), ["V₂ = 4.67 L"]);
+const boyle = gasBlock.run(splitLines("P1 = 760. mmHg\nV1 = 500. mL\nP2 = 1.50 atm\nV2 = ?")).result!;
+eq("Boyle's law with mixed pressure units", [boyle.title, boyle.relation, boyle.explanation.answers], ["Boyle's law", "P₁V₁ = P₂V₂", ["V₂ = 333 mL"]]);
+const charles = gasBlock.run(splitLines("V1 = 2.00 L\nT1 = 25.0 °C\nV2 = 3.00 L\nT2 = ? °C")).result!;
+eq("Charles's law back to °C", [charles.title, charles.explanation.answers], ["Charles's law", ["T₂ = 174 °C"]]);
+eq("Gay-Lussac's law", gasBlock.run(splitLines("P1 = 1.00 atm\nT1 = 300. K\nT2 = 600. K\nP2 = ?")).result?.title, "Gay-Lussac's law");
+eq("Avogadro's law", answers(gasBlock, "V1 = 5.00 L\nn1 = 0.200 mol\nn2 = 0.500 mol\nV2 = ?"), ["V₂ = 12.5 L"]);
+eq("combined: one side missing", firstIssue(gasBlock, "P1 = 1.00 atm\nV1 = 2.00 L\nT1 = 300 K\nV2 = ?"), "Give P₂ too, or leave out P₁ to keep the pressure constant");
+eq("combined and ideal can't mix", firstIssue(gasBlock, "P = 1.00 atm\nV1 = 2.00 L\nV2 = ?"), "Use either P, V, n, T (ideal gas law) or P1, V1, ... P2, V2, ... (combined gas law), not both");
+eq("gas markdown", formulaMarkdown(gasR).startsWith("**Ideal gas law: PV = nRT**\n\n| Quantity | Value | |"), true);
+
+// Dilution
+eq("dilution block detected", kind("M1 = 2.00 M\nV1 = ?\nM2 = 0.500 M\nV2 = 250.0 mL"), "dilution");
+eq("dilution: stock volume", answers(dilutionBlock, "M1 = 2.00 M\nV1 = ?\nM2 = 0.500 M\nV2 = 250.0 mL"), ["V₁ = 62.5 mL", "Measure 62.5 mL of the 2.00 M solution and add solvent up to a total volume of 250.0 mL"]);
+eq("dilution: C and unit asked for", answers(dilutionBlock, "C1 = 12.0 M\nV1 = 10.0 mL\nC2 = ? mM\nV2 = 1.00 L"), ["C₂ = 120. mM"]);
+eq("dilution: percentages", answers(dilutionBlock, "C1 = 30.0% (w/v)\nV1 = ?\nC2 = 3.00% (w/v)\nV2 = 500. mL")[0], "V₁ = 50.0 mL");
+eq("dilution: concentrating warns", dilutionBlock.run(splitLines("M1 = 0.100 M\nV1 = 50.0 mL\nM2 = 1.00 M\nV2 = ?")).issues[0].message.startsWith("M₂ is more concentrated than M₁"), true);
+eq("dilution: different kinds", firstIssue(dilutionBlock, "M1 = 2.00 M\nV1 = ?\nM2 = 5.0%\nV2 = 250.0 mL").includes("measure different things"), true);
+eq("dilution: needs a volume unit", firstIssue(dilutionBlock, "M1 = 2.00 M\nV1 = ?\nM2 = 0.5 M\nV2 = 250 s"), `"s" isn't a unit of volume`);
+eq("dilution: molarity with a mass", firstIssue(dilutionBlock, "M1 = 2.00 M\nV1 = ?\nM2 = 0.5 M\nV2 = 250 g"), "V₂ is a mass, but molarity goes with volumes");
+
+// Preparing solutions
+eq("prepare block detected", kind("make 250.0 mL of 0.100 M NaCl"), "prepare");
+eq("prepare: mass to weigh", answers(prepareBlock, "make 250.0 mL of 0.100 M NaCl"), ["Weigh 1.46 g of NaCl, dissolve it in less water than you need, then add water up to a total volume of 250.0 mL"]);
+eq("prepare: hydrate", answers(prepareBlock, "Prepare 500. mL of 0.250 M CuSO4*5H2O")[0].startsWith("Weigh 31.2 g of CuSO₄·5H₂O"), true);
+eq("prepare: from stock", answers(prepareBlock, "make 250.0 mL of 0.100 M HCl from 6.00 M"), ["Measure 4.17 mL of the 6.00 M stock and add water up to a total volume of 250.0 mL"]);
+eq("prepare: mass percent", answers(prepareBlock, "make 500.0 g of 5.00% NaCl"), ["Dissolve 25.0 g of NaCl in 475.0 g of water"]);
+eq("prepare: % of a volume is w/v", answers(prepareBlock, "make 1.000 L of 0.900% NaCl"), ["Dissolve 9.00 g of NaCl in water and add water up to a total volume of 1.000 L"]);
+eq("prepare: volume percent", answers(prepareBlock, "make 100.0 mL of 70.0% (v/v) ethanol"), ["Measure 70.0 mL of ethanol and add water up to a total volume of 100.0 mL"]);
+eq("prepare: lowercase m", firstIssue(prepareBlock, "make 100 g of 0.1 m NaCl"), "Write molarity as a capital M (a lowercase m is molality)");
+eq("prepare: molarity needs a volume", firstIssue(prepareBlock, "make 100. g of 0.100 M NaCl").startsWith("Molarity is moles per litre"), true);
+eq("prepare: stock must be stronger", firstIssue(prepareBlock, "make 1.00 L of 2.00 M HCl from 1.00 M"), "The stock has to be more concentrated than the solution you're making");
+eq("prepare: unknown formula", errs(() => { const r = prepareBlock.run(["make 1.00 L of 0.100 M Xx"]); if (!r.result) throw new Error(); }), true);
+
+// Concentration units
+eq("concentration block detected", kind("solute = 5.00 g NaCl\nsolvent = 100.0 g water"), "concentration");
+eq("concentration: molality, mass %, mole fraction", answers(concentrationBlock, "solute = 5.00 g NaCl\nsolvent = 100.0 g water"), ["Molality: 0.856 mol/kg", "Mass percent: 4.76%", "Mole fraction: 0.0152"]);
+eq("concentration: molarity from density", answers(concentrationBlock, "solute = 5.00 g NaCl\nsolvent = 100.0 g water\ndensity = 1.03 g/mL")[0], "Molarity: 0.839 M");
+eq("concentration: molarity to molality", answers(concentrationBlock, "solute = 0.500 mol NaCl\nsolution = 1.000 L\ndensity = 1.020 g/mL").slice(0, 2), ["Molarity: 0.500 M", "Molality: 0.505 mol/kg"]);
+const ppm = concentrationBlock.run(splitLines("solute = 2.5 mg Pb\nsolution = 500.0 mL"));
+eq("concentration: ppm as mg/L, with the assumption stated", [ppm.result?.explanation.answers[1], ppm.issues.some((x) => x.message.includes("dilute water solution"))], ["ppm (≈ mg/L): 5.0 ppm", true]);
+eq("concentration: ppm and ppb by mass", answers(concentrationBlock, "solute = 0.50 mg Pb\nsolution = 1000.0 g"), ["Molality: 2.4 × 10⁻⁶ mol/kg", "Mass percent: 5.0 × 10⁻⁵%", "ppm (by mass): 0.50 ppm", "ppb (by mass): 5.0 × 10² ppb"]);
+eq("concentration: volume percent", answers(concentrationBlock, "solute = 25.0 mL ethanol\nsolution = 250.0 mL"), ["Volume percent: 10.0% (v/v)"]);
+eq("concentration: solvent volume is not assumed", firstIssue(concentrationBlock, "solute = 5 g NaCl\nsolvent = 100 mL water").startsWith("Give the solvent as a mass"), true);
+eq("concentration: no ? needed", firstIssue(concentrationBlock, "solute = 5 g NaCl\nsolution = ?"), "This block works out every concentration it can, so no ? is needed");
+eq("plain notes with = stay plain", kind("solute = sugar\nsolvent = water"), "plain");
+
+// Codex review on PR 25
+eq("formula that is also a unit: g N2", answers(gasBlock, "P = ?\nV = 22.4 L\nn = 28.0 g N2\nT = 273 K"), ["P = 1.00 atm"]);
+eq("formula that is also a unit: g C", answers(concentrationBlock, "solute = 12.0 g C\nsolvent = 1.000 kg water")[0], "Molality: 0.999 mol/kg");
+eq("w/w stock needs a mass to make", firstIssue(prepareBlock, "make 1.000 L of 5.00% (w/w) NaCl from 20.0% (w/w)").startsWith("% (w/w) is per gram of solution"), true);
+eq("w/w stock by mass", answers(prepareBlock, "make 500.0 g of 5.00% NaCl from 20.0%"), ["Weigh 125 g of the 20.0% stock and add water to a total mass of 500.0 g"]);
+eq("plain % stock with a volume is w/v", answers(prepareBlock, "make 1.000 L of 5.00% NaCl from 20.0%"), ["Measure 0.250 L of the 20.0% stock and add water up to a total volume of 1.000 L"]);
+eq("w/w dilution needs masses", firstIssue(dilutionBlock, "C1 = 20.0%\nV1 = ?\nC2 = 5.00%\nV2 = 1.000 L").startsWith("20.0% is per gram of solution"), true);
+eq("w/w dilution by mass", answers(dilutionBlock, "C1 = 20.0%\nV1 = ?\nC2 = 5.00%\nV2 = 500.0 g")[0], "V₁ = 125 g");
+eq("w/v dilution with volumes", answers(dilutionBlock, "C1 = 20.0% (w/v)\nV1 = ?\nC2 = 5.00% (w/v)\nV2 = 1.000 L")[0], "V₁ = 0.250 L");
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 (globalThis as unknown as { process: { exit(code: number): never } }).process.exit(fail ? 1 : 0);

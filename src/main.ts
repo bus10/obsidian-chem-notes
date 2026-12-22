@@ -38,7 +38,7 @@ import {
 import { renderChemBlock } from "./blockview";
 import { electronConfig } from "./config";
 import { ELEMENT_BY_SYMBOL, MassPrecision, setMassPrecision } from "./elements";
-import { ConfigSuggest, InsertActions, NameModal, PeriodicTableModal, SigFigModal, StoichModal } from "./ui";
+import { ConfigSuggest, ConstantsModal, InsertActions, NameModal, PeriodicTableModal, SigFigModal, StoichModal } from "./ui";
 import { calculate } from "./units";
 
 interface ChemSettings {
@@ -251,6 +251,11 @@ export default class ChemNotesPlugin extends Plugin {
 			id: "sig-fig-calculator",
 			name: "Units & significant figures calculator",
 			editorCallback: (editor) => new SigFigModal(this.app, editor.getSelection().trim(), this.insertActions(editor)).open(),
+		});
+		this.addCommand({
+			id: "insert-constant",
+			name: "Insert a physical constant",
+			editorCallback: (editor) => new ConstantsModal(this.app, (text) => editor.replaceSelection(text)).open(),
 		});
 		this.addCommand({
 			id: "count-sig-figs",
