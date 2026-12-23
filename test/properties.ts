@@ -7,6 +7,7 @@ import { formatSig, parseNumber, sigFigs, stoichiometry, Amount } from "../src/s
 import { calculate } from "../src/units";
 import { splitLines, stoichBlock } from "../src/calcblock";
 import { acidBlock, meanLost, solveH } from "../src/acids";
+import { Term, equilibriumBlock, solveExtent } from "../src/equilibrium";
 import { gasBlock } from "../src/gases";
 import { dilutionBlock } from "../src/solutions";
 
@@ -759,6 +760,65 @@ prop(
 		check(r.result !== null, r.issues.map((x) => x.message).join("; "));
 		const base = answerNumber(r.result!.explanation.answers[0]);
 		check(Math.abs(pAnswer([...lines, `A- = ${sci(base)} M`, "pH = ?"]) - Number(ph)) < 1e-6, `${base}`);
+	}),
+);
+
+// ---------------------------------------------------------------------------
+// Equilibrium
+// ---------------------------------------------------------------------------
+
+/** A random reaction with something present on at least one side. */
+const extentArb = fc
+	.tuple(
+		fc.array(fc.tuple(fc.integer({ min: 1, max: 4 }), pRange(0, 6), fc.boolean()), { minLength: 1, maxLength: 3 }),
+		fc.array(fc.tuple(fc.integer({ min: 1, max: 4 }), pRange(0, 6), fc.boolean()), { minLength: 1, maxLength: 3 }),
+		fc.boolean(),
+	)
+	.map(([left, right, startLeft]): Term[] => [
+		...left.map(([n, c, on]) => ({ nu: -n, c0: on || startLeft ? c : 0 })),
+		...right.map(([n, c, on]) => ({ nu: n, c0: on || !startLeft ? c : 0 })),
+	]);
+const lnQ = (terms: Term[], amounts: number[]) => terms.reduce((s, t, i) => s + t.nu * Math.log(amounts[i]), 0);
+
+prop(
+	"equilibrium: the amounts satisfy K and the stoichiometry",
+	fc.property(extentArb, pRange(-25, 25), (terms, k) => {
+		const { extent, amounts } = solveExtent(terms, k);
+		check(amounts.every((c) => c > 0 && isFinite(c)), `amounts ${amounts.join()}`);
+		check(Math.abs(lnQ(terms, amounts) - Math.log(k)) < 1e-7, `ln Q ${lnQ(terms, amounts)} vs ln K ${Math.log(k)}`);
+		terms.forEach((t, i) => check(Math.abs(amounts[i] - (t.c0 + t.nu * extent)) <= 1e-12 * Math.max(t.c0, Math.abs(t.nu * extent)), `term ${i}: ${amounts[i]}`));
+	}),
+	1000,
+);
+
+prop(
+	"equilibrium: writing the reaction backwards with 1/K gives the same amounts",
+	fc.property(extentArb, pRange(-15, 15), (terms, k) => {
+		const a = solveExtent(terms, k).amounts;
+		const b = solveExtent(terms.map((t) => ({ ...t, nu: -t.nu })), 1 / k).amounts;
+		check(a.every((x, i) => close(x, b[i], 1e-7)), `${a.join()} vs ${b.join()}`);
+	}),
+);
+
+prop(
+	"equilibrium: A ⇌ B + C matches the quadratic formula",
+	fc.property(pRange(0, 5), pRange(-5, 12), (c, k) => {
+		const x = (2 * k * c) / (k + Math.sqrt(k * k + 4 * k * c));
+		const { amounts } = solveExtent([{ nu: -1, c0: c }, { nu: 1, c0: 0 }, { nu: 1, c0: 0 }], k);
+		check(close(amounts[1], x, 1e-9), `${amounts[1]} vs ${x}`);
+	}),
+);
+
+prop(
+	"equilibrium: K found from a solved table gives K back",
+	fc.property(positive(0.05, 1), positive(0.05, 1), positive(0.05, 20), (h, i, k) => {
+		const start = ["H2 + I2 <=> 2HI", `[H2] = ${sci(h)} M`, `[I2] = ${sci(i)} M`];
+		const a = equilibriumBlock.run([...start, `Kc = ${sci(k)}`, "[HI] = ?"]);
+		check(a.result !== null, a.issues.map((x) => x.message).join("; "));
+		const hi = answerNumber(a.result!.explanation.answers[0]);
+		const b = equilibriumBlock.run([...start, `[HI]eq = ${sci(hi)} M`, "Kc = ?"]);
+		check(b.result !== null, b.issues.map((x) => x.message).join("; "));
+		check(close(answerNumber(b.result!.explanation.answers[0]), k, 1e-5), `${b.result!.explanation.answers[0]} vs ${k}`);
 	}),
 );
 

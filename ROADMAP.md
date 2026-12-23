@@ -62,7 +62,7 @@ actual H2O = 30.1 g
 
 A small, UI-free model of a worked calculation: given values, formula, substitution, intermediate results kept at full precision, the rounded answer, and the sig-fig reasoning. It renders to the panel and to Markdown. The chemistry blocks use it first, then the stoichiometry modal and the units calculator.
 
-## 0.4.5: Solutions and gases (Done, not yet released)
+## 0.4.5: Solutions and gases (Done)
 
 All of these are `chem` block types that plug into the block registry, and every one shows its worked steps through the shared explanation model.
 
@@ -86,12 +86,16 @@ Still to do: units inside calculator expressions (today a constant is used in th
 
 Still to do: full polyprotic speciation (the concentration of every form at a given pH), neutralization and titrations, and mixtures other than a conjugate pair.
 
-## 0.4.7: Equilibrium (Planned)
+## 0.4.7: Equilibrium (Done, not yet released)
 
-- **ICE tables:** as a `chem` block type, for any stoichiometry. The equilibrium extent is solved numerically on a bounded interval, so cubic and higher cases are exact, with no approximation.
-- **Q and K:** the reaction quotient, and the direction the reaction shifts.
+- **ICE tables:** as a `chem` block type, for any stoichiometry. The extent of reaction is solved numerically between the points where something runs out, so cubic and higher cases are exact, with no approximation. Quadratics show the quadratic, and the 5% check is a teaching step.
+- **Q and K:** the reaction quotient, and the direction the reaction goes.
+- **Finding K:** from equilibrium amounts, or from starting amounts and one equilibrium amount.
 - **Kc and Kp:** converted using Δn of gases only.
-- **Export:** the table can be exported as Markdown.
+- **Solubility:** from Ksp, with or without a common ion.
+- **Export:** the table is part of the copied Markdown.
+
+Still to do: solving for a starting amount, percent dissociation, linked equilibria (such as a solid that dissolves in acid), and the effect of temperature on K.
 
 ## 0.4.8: Redox and validation (Planned)
 

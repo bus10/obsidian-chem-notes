@@ -2,8 +2,9 @@ import { ChemError, Species, balance, formatChem, molarMass, parseSpecies } from
 import { Explanation, Step, exactMass, explanationMarkdown, guard } from "./steps";
 import { Amount, StoichResult, formatSig, stoichiometry } from "./stoich";
 import { literal, parseUnit } from "./units";
-import { BlockIssue, BlockType, isBlank, msg } from "./blockkit";
+import { BlockIssue, BlockType, REACTION_ARROW as ARROW_RE, isBlank, msg } from "./blockkit";
 import { acidBlock } from "./acids";
+import { equilibriumBlock } from "./equilibrium";
 import { gasBlock } from "./gases";
 import { concentrationBlock, dilutionBlock, prepareBlock } from "./solutions";
 
@@ -23,7 +24,6 @@ export type { BlockIssue, BlockType } from "./blockkit";
 /** "H2 = 5 g", "actual H2O = 30.1 g", "O2 = 1.5 × 10^-2 mol" */
 const AMOUNT_RE =
 	/^\s*(actual\s+)?(\S+(?:\s*\(\s*(?:s|l|g|aq)\s*\))?)\s*=\s*((?:\d+\.?\d*|\.\d+)(?:\s*[eE][+-]?\d+|\s*[x×*·]\s*10\s*(?:\^\s*[+-−]?\d+|[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))?)\s*(\S+)\s*$/i;
-const ARROW_RE = /<=>|<->|-->|->|⇌|↔|→|⟶/;
 
 export const isAmountLine = (line: string) => AMOUNT_RE.test(line);
 
@@ -396,7 +396,7 @@ const sigFigsOf = (typed: string) => literal(typed.split(" ")[0]).sf;
 // ---------------------------------------------------------------------------
 
 /** Every calculation block type, in the order they're tried. */
-export const BLOCK_TYPES: BlockType<unknown>[] = [stoichBlock, prepareBlock, dilutionBlock, gasBlock, concentrationBlock, acidBlock];
+export const BLOCK_TYPES: BlockType<unknown>[] = [equilibriumBlock, stoichBlock, prepareBlock, dilutionBlock, gasBlock, concentrationBlock, acidBlock];
 
 export function detectBlockType(source: string): BlockType<unknown> | null {
 	const lines = splitLines(source);
