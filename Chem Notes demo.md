@@ -89,6 +89,30 @@ HCl = 1.0e-8 M
 pH = ?
 ```
 
+Equilibrium: an ICE table, K from a measurement, and solubility:
+
+```chem
+N2 + 3H2 <=> 2NH3
+[N2] = 0.100 M
+[H2] = 0.200 M
+Kc = 0.50
+```
+
+```chem
+H2 + I2 <=> 2HI
+[H2] = 0.100 M
+[I2] = 0.100 M
+[HI]eq = 0.158 M
+Kc = ?
+```
+
+```chem
+AgCl(s) <=> Ag+ + Cl-
+Ksp = 1.8e-10
+[Cl-] = 0.10 M
+s = ?
+```
+
 ## Rendered blocks
 
 ```chem

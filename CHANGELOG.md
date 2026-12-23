@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.7
+
+- New: equilibrium blocks with ICE tables. `N2 + 3H2 <=> 2NH3` with starting amounts and `Kc = 0.50` gives the initial, change and equilibrium rows, the equilibrium amounts, and the worked steps. Any stoichiometry is solved exactly, with no "x is small" approximation. The 5% shortcut is shown as a check when it could apply.
+- Works with concentrations, pressures, or moles and grams with a volume. K belongs to the equation as written, so doubled and fractional coefficients keep their own K.
+- New: Q compared with K, with the direction the reaction goes.
+- New: K from equilibrium amounts, or from starting amounts and one equilibrium amount (`[HI]eq = 0.158 M`). With K and all the equilibrium amounts but one, the block finds the last one.
+- New: Kc and Kₚ conversions, with Δn counted from gases only.
+- New: solubility from Ksp (`s = ?`, in M or g/L), including a common ion. Pure solids, pure liquids and the solvent are left out of K.
+- The ICE table is included when a block is copied as Markdown.
+
 ## 0.4.6
 
 - New: acid–base blocks. `HCl = 0.0250 M` with `pH = ?` gives the pH, pOH, [H⁺] and [OH⁻] of a strong or weak acid or base, by formula or name. Sodium, potassium and ammonium salts are read as their ion.

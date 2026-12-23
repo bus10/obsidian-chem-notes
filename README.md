@@ -177,6 +177,30 @@ pH = ?
   to use your own value, `Ka1` and `Ka2` for separate steps, or `HA = 0.100 M` for an unnamed acid.
   For other temperatures, add a `Kw` line.
 
+**Equilibrium blocks.** Give a reaction, the starting amounts and K, and the block fills in the ICE table:
+
+````
+```chem
+N2 + 3H2 <=> 2NH3
+[N2] = 0.100 M
+[H2] = 0.200 M
+Kc = 0.50
+[NH3] = ?
+```
+````
+
+- **ICE tables**: any stoichiometry, solved exactly. Amounts can be in M, as pressures (`P(N2) = 0.50 atm`), or
+  in mol or g with a `V = 2.00 L` line. Anything not given starts at 0. Leave out the `?` line to
+  get every equilibrium amount.
+- **Q and K**: the block compares Q with K and says which way the reaction goes. `Q = ?` asks for Q alone.
+- **Finding K**: mark equilibrium amounts with `eq`, like `[HI]eq = 0.158 M`, and ask for `Kc = ?` or
+  `Kp = ?`. One equilibrium amount is enough if the starting amounts are given.
+- **Kc and Kp**: `Kc = 0.50`, `T = 400. °C` and `Kp = ?` converts between them. Kₚ is for pressures in atm, or
+  in bar if that's what you use.
+- **Solubility**: `AgCl(s) <=> Ag+ + Cl-` with `Ksp = 1.8e-10` and `s = ?`. Add `[Cl-] = 0.10 M` for a common ion.
+- **States**: mark solids and pure liquids with `(s)` and `(l)`, because they're left out of K. K belongs to
+  the equation as you write it, including doubled or fractional coefficients.
+
 Every block shows the worked steps and the sig-fig reasoning, and copies as Markdown.
 
 **Rendering.** A ```` ```chem ```` block without amounts shows its lines formatted, and inline code

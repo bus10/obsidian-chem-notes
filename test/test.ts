@@ -3,6 +3,7 @@ import { detectBlockType, splitLines, stoichBlock, stoichBlockMarkdown } from ".
 import { explanationMarkdown, guard } from "../src/steps";
 import { acidBlock, solveH } from "../src/acids";
 import { ACID_SYSTEMS, identify } from "../src/acidtable";
+import { equilibriumBlock, solveExtent } from "../src/equilibrium";
 import { gasBlock } from "../src/gases";
 import { concentrationBlock, dilutionBlock, prepareBlock } from "../src/solutions";
 import { formulaMarkdown } from "../src/blockkit";
@@ -651,6 +652,88 @@ eq("table steps get weaker", ACID_SYSTEMS.every((s) => s.k.length === s.forms.le
 eq("sodium salt matches its ion", ["Na2CO3", "K2HPO4", "NaHCO3", "KCN"].map((x) => { const k = identify(x); return k.type === "weak" ? k.system.forms[k.index].formulas[0] : k.type; }), ["CO3", "HPO4", "HCO3", "CN"]);
 eq("pure water is pH 7", (-Math.log10(solveH([], 1e-14))).toFixed(6), "7.000000");
 eq("guard never uses e-notation", guard(100000, 2), "1.000 × 10⁵");
+
+// ---------------------------------------------------------------------------
+// 0.4.7: equilibrium
+// ---------------------------------------------------------------------------
+const EQ = equilibriumBlock;
+const eqWarn = (src: string) => EQ.run(splitLines(src)).issues.filter((x) => x.level === "warning").map((x) => x.message);
+const eqResult = (src: string) => EQ.run(splitLines(src)).result!;
+const eqGrid = (src: string) => eqResult(src).grid!.rows.map((x) => x.cells);
+const RIGHT = "Q < K, so the reaction goes to the right, making more products";
+const LEFT = "Q > K, so the reaction goes to the left, making more reactants";
+
+// Which blocks count
+eq("equilibrium block detected", kind("H2 + I2 <=> 2HI\n[H2] = 0.10 M\nKc = 50.5"), "equilibrium");
+eq("Ksp expression with a reaction stays plain", kind("CaCO3(s) -> CaO(s) + CO2(g)\nKsp = [Ag^+][Cl^-]"), "plain");
+eq("reaction with only a K stays plain", kind("N2 + 3H2 <=> 2NH3\nKc = 0.50"), "plain");
+eq("grams and a K are still stoichiometry", kind("2H2 + O2 -> 2H2O\nH2 = 5 g\nK = 3"), "stoichiometry");
+eq("reaction and grams are still stoichiometry", kind("2H2 + O2 -> 2H2O\nH2 = 5 g"), "stoichiometry");
+eq("acid block has no reaction", kind("CH3COOH = 0.10 M\nKa = 1.8e-5\npH = ?"), "acid-base");
+
+// ICE tables from K
+eq("PCl5 decomposition", answers(EQ, "PCl5 <=> PCl3 + Cl2\n[PCl5] = 1.00 M\nKc = 0.0211"), ["[PCl₅] = 0.865 M", "[PCl₃] = 0.135 M", "[Cl₂] = 0.135 M", RIGHT]);
+eq("quartic (Haber) without approximation", answers(EQ, "N2 + 3H2 <=> 2NH3\n[N2] = 0.100 M\n[H2] = 0.200 M\nKc = 0.50\n[NH3] = ?"), ["[NH₃] = 0.016 M", RIGHT]);
+eq("ICE table cells", eqGrid("N2 + 3H2 <=> 2NH3\n[N2] = 0.100 M\n[H2] = 0.200 M\nKc = 0.50"), [["0.100", "0.200", "0"], ["−x", "−3x", "+2x"], ["0.100 − x", "0.200 − 3x", "2x"], ["0.092", "0.176", "0.016"]]);
+eq("reaction going left", [answers(EQ, "2SO2 + O2 <=> 2SO3\n[SO3] = 0.20 M\nK = 5.0\n[O2] = ?"), eqGrid("2SO2 + O2 <=> 2SO3\n[SO3] = 0.20 M\nK = 5.0")[1]], [["[O₂] = 0.064 M", LEFT], ["+2x", "+x", "−2x"]]);
+eq("already at equilibrium", answers(EQ, "H2 + I2 <=> 2HI\n[H2] = 0.10 M\n[I2] = 0.10 M\n[HI] = 0.10 M\nK = 1.0\n[HI] = ?"), ["[HI] = 0.10 M", "Already at equilibrium (Q = K)"]);
+eq("huge K leaves an accurate trace", answers(EQ, "2H2 + O2 <=> 2H2O\n[H2] = 0.100 M\n[O2] = 0.0500 M\nKc = 1.0e80\n[O2] = ?"), ["[O₂] = 2.9 × 10⁻²⁸ M", RIGHT]);
+eq("moles, grams and a volume", answers(EQ, "H2 + I2 <=> 2HI\nH2 = 1.00 mol\nI2 = 254 g\nV = 2.00 L\nKc = 50.5\nHI = ? mol"), ["n(HI) = 1.56 mol", RIGHT]);
+eq("moles need a volume", firstIssue(EQ, "H2 + I2 <=> 2HI\nH2 = 1.00 mol\nI2 = 1.00 mol\nKc = 50.5\nHI = ?").startsWith("Add the volume"), true);
+eq("pressures with Kc", answers(EQ, "N2O4(g) <=> 2NO2(g)\nP(N2O4) = 1.00 atm\nKc = 4.61e-3\nT = 25 °C\nP(NO2) = ?"), ["P(NO₂) = 0.309 atm", RIGHT]);
+eq("pressures in bar keep bar", answers(EQ, "N2O4 <=> 2NO2\nP(N2O4) = 1.00 bar\nKp = 0.15\nP(NO2) = ?")[0], "P(NO₂) = 0.35 bar");
+eq("pressures in kPa say which K", eqWarn("N2O4 <=> 2NO2\nP(N2O4) = 100. kPa\nKp = 0.15"), ["Pressures are converted to atm, and Kₚ is taken to be for pressures in atm"]);
+eq("fractional coefficients keep their K", answers(EQ, "1/2 N2 + 3/2 H2 <=> NH3\n[NH3] = 0.50 M\nKc = 0.71\n[NH3]eq = ?")[0], "[NH₃] = 0.13 M");
+eq("doubled coefficients keep their K", answers(EQ, "2H2 + 2I2 <=> 4HI\n[H2] = 0.10 M\n[I2] = 0.10 M\nK = 2550.25\n[HI] = ?")[0], answers(EQ, "H2 + I2 <=> 2HI\n[H2] = 0.10 M\n[I2] = 0.10 M\nK = 50.5\n[HI] = ?")[0]);
+eq("unbalanced equation says which K", eqWarn("N2 + H2 <=> NH3\n[N2] = 0.10 M\n[H2] = 0.10 M\nK = 0.50")[0].startsWith("This equation isn't balanced as written. Using N₂ + 3H₂ ⇌ 2NH₃"), true);
+eq("placeholder letters", answers(EQ, "A + 2B <=> C\n[A]eq = 0.10 M\n[B]eq = 0.20 M\nK = 12\n[C] = ?"), ["[C] = 0.048 M"]);
+const shortcut = (src: string) => eqResult(src).explanation.steps.find((x) => x.title.startsWith("Check the shortcut"))?.note ?? "none";
+eq("5% rule passes, fails, or is left out", [shortcut("HCN <=> H+ + CN-\n[HCN] = 0.15 M\nKa = 4.9e-10"), shortcut("HF <=> H+ + F-\n[HF] = 0.010 M\nKa = 6.4e-4"), shortcut("H2 + I2 <=> 2HI\n[H2] = 0.10 M\n[I2] = 0.10 M\nK = 50.5")].map((x) => x.slice(0, 17)), ["That's under 5%, ", "That's over 5%, s", "none"]);
+eq("forgotten reactant", EQ.run(splitLines("N2 + 3H2 <=> 2NH3\n[N2] = 0.10 M\nKc = 0.50")).issues.find((x) => x.level === "error")?.message.startsWith("H₂ and NH₃ both start at 0"), true);
+eq("a gap beside given amounts warns", eqWarn("AgCl(s) <=> Ag+ + Cl-\n[Cl-] = 0.10 M\nKsp = 1.8e-10"), ["No starting amount is given for Ag⁺, so it starts at 0"]);
+eq("missing products don't warn", eqWarn("H2 + I2 <=> 2HI\n[H2] = 0.10 M\n[I2] = 0.10 M\nK = 50.5"), []);
+
+// Answers from OpenStax Chemistry 2e, section 13.4 (it rounds x before subtracting, so its HI answers are 0.06, 1.06 and 1.88 M; x = 0.93498)
+eq("OpenStax: ammonia", answers(EQ, "N2 + 3H2 <=> 2NH3\n[N2]eq = 4.26 M\n[H2]eq = 2.09 M\nKc = 6.00e-2\n[NH3] = ?"), ["[NH₃] = 1.53 M"]);
+eq("OpenStax: hydrogen iodide", answers(EQ, "H2 + I2 <=> 2HI\nH2 = 1.00 mol\nI2 = 2.00 mol\nV = 1.00 L\nKc = 50.5"), ["[H₂] = 0.0650 M", "[I₂] = 1.07 M", "[HI] = 1.87 M", RIGHT]);
+eq("OpenStax: ester, going left", answers(EQ, "CH3COOH + C2H5OH <=> CH3COOC2H5 + H2O\n[CH3COOH] = 0.15 M\n[C2H5OH] = 0.15 M\n[CH3COOC2H5] = 0.40 M\n[H2O] = 0.40 M\nK = 4.0").map((x) => x.split(" = ")[1]?.slice(0, 4)), ["0.18", "0.18", "0.37", "0.37", undefined]);
+
+// Solids, liquids and the solvent
+eq("molar solubility", answers(EQ, "Ca(OH)2(s) <=> Ca^2+ + 2OH^-\nKsp = 1.3e-6\ns = ?")[0], "Molar solubility of Ca(OH)₂ = 0.0069 M");
+eq("Ksp takes an unmarked reactant as the solid", answers(EQ, "AgCl <=> Ag+ + Cl-\nKsp = 1.6e-10\ns = ?")[0], "Molar solubility of AgCl = 1.3 × 10⁻⁵ M");
+eq("common ion, in g/L", answers(EQ, "AgCl(s) <=> Ag+ + Cl-\n[Cl-] = 0.10 M\nKsp = 1.8e-10\ns = ? g/L")[0], "Solubility of AgCl = 2.6 × 10⁻⁷ g/L");
+eq("precipitation", answers(EQ, "AgCl(s) <=> Ag+ + Cl-\n[Ag+] = 0.10 M\n[Cl-] = 0.10 M\nKsp = 1.8e-10\n[Ag+] = ?"), ["[Ag⁺] = 1.3 × 10⁻⁵ M", LEFT]);
+eq("water is the solvent beside ions", answers(EQ, "NH3 + H2O <=> NH4+ + OH-\n[NH3] = 0.10 M\nKb = 1.8e-5\n[OH-] = ?")[0], "[OH⁻] = 0.0013 M");
+eq("water counts as a gas otherwise", eqResult("CO + H2O <=> CO2 + H2\n[CO] = 0.10 M\n[H2O] = 0.10 M\nK = 5.0").explanation.steps[0].work[1], "K = [CO₂][H₂] ÷ ([CO][H₂O])");
+eq("unmarked solids warn", eqWarn("C + CO2 <=> 2CO\nP(CO2) = 1.0 atm\nP(C) = 1.0 atm\nKp = 2.0")[0].includes("write C(s)"), true);
+eq("solid that runs out", firstIssue(EQ, "CaCO3(s) <=> CaO(s) + CO2(g)\nCaCO3 = 0.010 mol\nV = 10.0 L\nT = 1100 K\nKp = 1.0\nP(CO2) = ?").startsWith("All the CaCO₃(s) is used up"), true);
+eq("concentration from Kp", answers(EQ, "CaCO3(s) <=> CaO(s) + CO2(g)\nT = 1100 K\nKp = 1.0\n[CO2] = ?")[0], "[CO₂] = 0.011 M");
+
+// K and Q from amounts
+eq("Kc from one equilibrium amount", answers(EQ, "I2 + I- <=> I3-\n[I2] = 1.000e-3 M\n[I-] = 1.000e-3 M\n[I2]eq = 6.61e-4 M\nKc = ?"), ["Kc = 776"]);
+eq("Kc from a product's equilibrium amount", answers(EQ, "H2 + I2 <=> 2HI\n[H2]0 = 0.100 M\n[I2]0 = 0.100 M\n[HI]eq = 0.158 M\nKc = ?"), ["Kc = 57"]);
+eq("K from all the equilibrium amounts", answers(EQ, "N2 + O2 <=> 2NO\n[N2]eq = 0.10 M\n[O2]eq = 0.20 M\n[NO]eq = 0.020 M\nKc = ?"), ["Kc = 0.020"]);
+eq("unmarked amounts with K = ? are read as equilibrium", eqWarn("H2 + I2 <=> 2HI\n[H2] = 0.10 M\n[I2] = 0.10 M\n[HI] = 0.10 M\nKc = ?")[0].startsWith("These are read as the equilibrium amounts"), true);
+eq("inconsistent equilibrium amounts warn", eqWarn("H2 + I2 <=> 2HI\n[H2] = 0.100 M\n[I2] = 0.100 M\n[HI]eq = 0.158 M\n[H2]eq = 0.050 M\nKc = ?")[0].includes("should be 0.021 M"), true);
+eq("missing equilibrium amount", answers(EQ, "N2 + O2 <=> 2NO\n[N2]eq = 0.036 M\n[O2]eq = 0.0089 M\nKc = 4.1e-4\n[NO] = ?"), ["[NO] = 3.6 × 10⁻⁴ M"]);
+eq("Q and direction", answers(EQ, "H2 + I2 <=> 2HI\n[H2] = 0.10 M\n[I2] = 0.10 M\n[HI] = 0.20 M\nKc = 50.5\nQ = ?"), ["Q = 4.0", RIGHT]);
+eq("Q without K", answers(EQ, "H2 + I2 <=> 2HI\n[H2] = 0.10 M\n[I2] = 0.10 M\n[HI] = 0.20 M\nQc = ?"), ["Qc = 4.0"]);
+
+// Kc and Kp
+eq("Kc to Kp", answers(EQ, "CS2(g) + 4H2(g) <=> CH4(g) + 2H2S(g)\nKc = 0.28\nT = 900. °C\nKp = ?"), ["Kₚ = 3.0 × 10⁻⁵"]);
+eq("Kp to Kc", answers(EQ, "N2 + 3H2 <=> 2NH3\nKp = 1.64e-4\nT = 400. °C\nKc = ?"), ["Kc = 0.500"]);
+eq("Δn = 0 needs no temperature", answers(EQ, "H2 + I2 <=> 2HI\nKc = 50.5\nKp = ?"), ["Kₚ = 50.5"]);
+eq("Δn leaves out solids", answers(EQ, "C(s) + CO2(g) <=> 2CO(g)\nKc = 1.00\nT = 1000. K\nKp = ?"), ["Kₚ = 82.1"]);
+eq("Kp needs a temperature", firstIssue(EQ, "N2 + 3H2 <=> 2NH3\nKc = 0.50\nKp = ?").startsWith("Add the temperature"), true);
+eq("no Kp in solution", firstIssue(EQ, "Fe^3+ + SCN^- <=> FeSCN^2+\nKc = 890\nT = 298 K\nKp = ?").startsWith("Kₚ is for gases"), true);
+
+// Mistakes
+eq("species not in the equation", firstIssue(EQ, "H2 + I2 <=> 2HI\n[H2] = 0.10 M\n[O2] = 0.10 M\nK = 5.0"), "[O₂] isn't in the equation");
+eq("mixed concentration and pressure", firstIssue(EQ, "H2 + I2 <=> 2HI\n[H2] = 0.10 M\nP(I2) = 0.10 atm\nK = 5.0"), "Give all the amounts as concentrations or all as pressures");
+eq("bare charge on FeSCN", firstIssue(EQ, "Fe3+ + SCN- <=> FeSCN2+\n[Fe3+] = 0.10 M\nK = 890").includes("write its charge with ^"), true);
+eq("ΔH is left as a note", eqWarn("H2 + I2 <=> 2HI\n[H2] = 0.10 M\n[I2] = 0.10 M\nK = 5.0\nΔH = -9.5 kJ"), ["Not used in the calculation: ΔH isn't part of an equilibrium calculation"]);
+eq("equilibrium Markdown has the ICE table", formulaMarkdown(eqResult("H2 + I2 <=> 2HI\n[H2] = 0.100 M\n[I2] = 0.100 M\nK = 50.5")).includes("|  | H₂ | I₂ | HI |\n|---|---|---|---|\n| Initial (M) | 0.100 | 0.100 | 0 |"), true);
+eq("solver: nothing to react", errs(() => solveExtent([{ nu: -1, c0: 0 }, { nu: 1, c0: 0 }], 1)), true);
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 (globalThis as unknown as { process: { exit(code: number): never } }).process.exit(fail ? 1 : 0);

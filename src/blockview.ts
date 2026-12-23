@@ -3,7 +3,7 @@ import { formatChem } from "./chem";
 import { BlockIssue, StoichBlockResult, detectBlockType, splitLines, stoichBlock, stoichBlockMarkdown } from "./calcblock";
 import { formatSig } from "./stoich";
 import { Explanation, exactMass } from "./steps";
-import { FormulaResult, formulaMarkdown } from "./blockkit";
+import { FormulaResult, GridTable, formulaMarkdown } from "./blockkit";
 
 // Rendering for ```chem blocks. Plain blocks show formatted lines, as they always
 // have; blocks with a reaction and amounts show a worked calculation.
@@ -71,7 +71,20 @@ function renderFormula(el: HTMLElement, r: FormulaResult, issues: BlockIssue[]):
 		tr.createEl("td", { text: row.value });
 		tr.createEl("td", { cls: "chem-muted", text: row.source });
 	}
+	if (r.grid) renderGrid(box, r.grid);
 	renderExplanation(box, r.explanation);
+}
+
+function renderGrid(box: HTMLElement, grid: GridTable): void {
+	const table = box.createDiv({ cls: "chem-calc-table-wrap" }).createEl("table", { cls: "chem-calc-table chem-calc-grid" });
+	const head = table.createEl("thead").createEl("tr");
+	for (const h of grid.columns) head.createEl("th", { text: h, attr: { scope: "col" } });
+	const body = table.createEl("tbody");
+	for (const row of grid.rows) {
+		const tr = body.createEl("tr", { cls: row.calculated ? "is-calculated" : "" });
+		tr.createEl("th", { text: row.label, attr: { scope: "row" } });
+		for (const c of row.cells) tr.createEl("td", { text: c });
+	}
 }
 
 function renderExplanation(box: HTMLElement, e: Explanation): void {

@@ -22,6 +22,9 @@ export interface BlockType<R> {
 	run(lines: string[]): { result: R | null; issues: BlockIssue[] };
 }
 
+/** A reaction arrow. Test for it before "=", because "<=>" has one in it. */
+export const REACTION_ARROW = /<=>|<->|-->|->|⇌|↔|→|⟶/;
+
 export const isBlank = (line: string) => !line.trim() || /^\s*(%%|\/\/)/.test(line);
 export const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -191,18 +194,29 @@ export interface FormulaRow {
 	source: "given" | "calculated" | "constant";
 }
 
+/** A table with a column per substance, such as an ICE table. */
+export interface GridTable {
+	columns: string[];
+	rows: { label: string; cells: string[]; calculated?: boolean }[];
+}
+
 export interface FormulaResult {
 	/** E.g. "Dilution". */
 	title: string;
 	/** E.g. "M₁V₁ = M₂V₂". */
 	relation: string;
 	rows: FormulaRow[];
+	grid?: GridTable;
 	explanation: Explanation;
 }
 
 export function formulaMarkdown(r: FormulaResult): string {
 	const lines = [`**${r.title}: ${r.relation}**`, "", "| Quantity | Value | |", "|---|---|---|"];
 	for (const row of r.rows) lines.push(`| ${row.label} | ${row.value} | ${row.source} |`);
+	if (r.grid) {
+		lines.push("", `| ${r.grid.columns.join(" | ")} |`, `|${"---|".repeat(r.grid.columns.length)}`);
+		for (const row of r.grid.rows) lines.push(`| ${[row.label, ...row.cells].join(" | ")} |`);
+	}
 	lines.push("", explanationMarkdown(r.explanation));
 	return lines.join("\n");
 }
