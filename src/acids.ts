@@ -34,8 +34,8 @@ import { parseUnit, roundPlace } from "./units";
 // textbook quadratic, and say so when the full solution gives a different answer.
 
 const KW_25 = measured("1.0e-14");
-/** A pH difference smaller than this doesn't show in two decimal places. */
-const PH_TOLERANCE = 0.005;
+/** A pH difference that would show at the answer's precision (and never more than two decimals' worth). */
+const visible = (sf: number) => 0.5 * 10 ** -Math.max(2, sf);
 
 // ---------------------------------------------------------------------------
 // Logs with their precision: a log has as many decimals as its number has sig figs
@@ -466,6 +466,20 @@ function constants(ctx: Context, s: AcidSystem, index: number): { ka: Measured[]
 	return { ka, overridden: ctx.input.k.length >= ka.length };
 }
 
+/**
+ * HSO₄⁻'s only step is sulfuric acid's second, so it's written Ka2. Number it within
+ * the system, which starts at HSO₄⁻.
+ */
+function renumber(input: Input, s: AcidSystem): void {
+	const done = Math.max(0, -s.charge);
+	if (!done) return;
+	for (const k of input.k) {
+		if (!k.n) continue;
+		if (k.n <= done) throw new ChemError(`Sulfuric acid's first step is complete, so it needs no Kₐ₁. Give Ka2 for ${systemForms(s)[0]}`);
+		k.n -= done;
+	}
+}
+
 function resolveWeak(ctx: Context, d: Dissolved): Weak {
 	const w = d.what;
 	if (w.type === "strong") throw new ChemError("Not a weak acid or base");
@@ -516,6 +530,8 @@ function single(ctx: Context, d: Dissolved): FormulaResult {
 	if (!d.c && !p) throw new ChemError(`Give the pH to find the concentration of ${d.label}`);
 	if (d.c) ctx.addGiven(brackets(d.label), d.typed);
 	if (p) ctx.addGiven(LABEL[p.q], p.typed);
+	if (d.what.type === "weak") renumber(ctx.input, d.what.system);
+	if (d.what.type === "strong" && d.what.then) renumber(ctx.input, d.what.then);
 	if (d.what.type === "strong") return d.c ? strong(ctx, d, d.what) : findConcentration(ctx, d, null);
 	const w = resolveWeak(ctx, d);
 	return d.c ? weak(ctx, d, w) : findConcentration(ctx, d, w);
@@ -558,7 +574,7 @@ function strong(ctx: Context, d: Dissolved, s: StrongKnown): FormulaResult {
 	if (s.then) {
 		// H₂SO₄: the second H⁺ comes off a weak acid, with [H⁺] = C already there.
 		const { ka } = constants(ctx, s.then, 0);
-		if (!ctx.input.k.length) ctx.given.push(`Kₐ₂ from ${s.then.source}`);
+		ctx.given.push(ctx.input.k.length ? `Kₐ₂ = ${fmt(ka[0])}` : `Kₐ₂ from ${s.then.source}`);
 		const forms = systemForms(s.then);
 		ctx.rows.push({ label: "Kₐ₂", value: fmt(ka[0]) + (ctx.input.k.length ? "" : " (table)"), source: ctx.input.k.length ? "given" : "constant" });
 		const y = positiveRoot(c.v + ka[0].v, ka[0].v * c.v);
@@ -590,14 +606,14 @@ function checkSide(ctx: Context, d: Dissolved, side: "acid" | "base", all: Recor
 }
 
 /**
- * Compare the textbook answer with the full one. When water's own ions change the pH,
- * add a step and use the full answer.
+ * The full answer, which is always the one reported. When the textbook steps would
+ * give a visibly different pH, add a step that explains why.
  */
 function waterStep(ctx: Context, x: Measured, full: number, ion: "H⁺" | "OH⁻", strongTotal: Measured | null): Measured {
 	const kw = ctx.useKw().v;
-	if (Math.abs(Math.log10(x.v / full)) < PH_TOLERANCE) return x;
-	const other = ion === "H⁺" ? "OH⁻" : "H⁺";
 	const result = withSf(full, x.sf);
+	if (Math.abs(Math.log10(x.v / full)) < visible(x.sf)) return result;
+	const other = ion === "H⁺" ? "OH⁻" : "H⁺";
 	ctx.steps.push(
 		strongTotal
 			? {
@@ -635,13 +651,15 @@ function weak(ctx: Context, d: Dissolved, w: Weak): FormulaResult {
 	const kbValue = typedKb?.value ?? (w.source ? tableKb(d, first) : null);
 	const constant = (i: number): Measured => {
 		if (side === "acid") return w.ka[i];
-		if (kbValue) return kbValue;
+		// A Kb belongs to the first step; later steps have their own.
+		if (kbValue && i === first) return kbValue;
 		return over(ctx.useKw(), w.ka[i]);
 	};
 	const k = constant(first);
 	const name = (j: number) => K + (poly ? toSubDigits(j + 1) : "");
-	if (side === "base" && !kbValue)
-		ctx.steps.push({ title: `Kb from Kₐ`, formula: "Kb = Kw ÷ Kₐ", work: order.map((i, j) => `${name(j)} = ${ctx.kwText} ÷ ${gb(w.ka[i])} = ${g(constant(i))}`), note: poly ? order.map((i, j) => `${name(j)} uses Kₐ${toSubDigits(i + 1)}, the Kₐ of ${w.forms[i]}`).join("; ") : `Kₐ is for the conjugate acid, ${w.forms[first]}` });
+	const fromKa = order.map((i, j) => ({ i, j })).filter(({ i }) => !(kbValue && i === first));
+	if (side === "base" && fromKa.length)
+		ctx.steps.push({ title: `Kb from Kₐ`, formula: "Kb = Kw ÷ Kₐ", work: fromKa.map(({ i, j }) => `${name(j)} = ${ctx.kwText} ÷ ${gb(w.ka[i])} = ${g(constant(i))}`), note: poly ? fromKa.map(({ i, j }) => `${name(j)} uses Kₐ${toSubDigits(i + 1)}, the Kₐ of ${w.forms[i]}`).join("; ") : `Kₐ is for the conjugate acid, ${w.forms[first]}` });
 	else if (side === "acid" && kbValue) ctx.steps.push({ title: "Kₐ from Kb", formula: "Kₐ = Kw ÷ Kb", work: [`Kₐ = ${ctx.kwText} ÷ ${gb(kbValue)} = ${g(k)}`], note: `Kb is for the conjugate base, ${w.forms[first + 1]}` });
 
 	const sf = Math.min(c.sf, k.sf);
@@ -674,7 +692,6 @@ function weak(ctx: Context, d: Dissolved, w: Weak): FormulaResult {
 	});
 
 	let total = x;
-	let ionized = x.v; // amount that has reacted at least once
 	let prev = x.v;
 	order.slice(1).forEach((i, j) => {
 		const kj = constant(i);
@@ -691,11 +708,7 @@ function weak(ctx: Context, d: Dissolved, w: Weak): FormulaResult {
 	});
 	const full = side === "acid" ? h : ctx.kw.v / h;
 	const final = waterStep(ctx, total, full, ion, null);
-	if (final !== total) {
-		// Fraction that isn't in the form it was added as.
-		const lost = fractionReacted(h, w);
-		ionized = lost * c.v;
-	}
+	const ionized = fractionReacted(h, w) * c.v;
 	const all = ctx.fromP(side === "acid" ? "H" : "OH", final);
 	checkSide(ctx, d, side, all);
 	const pct = withSf((ionized / c.v) * 100, sf);
@@ -887,6 +900,7 @@ function buffer(ctx: Context): FormulaResult {
 	let ka: Measured | null = null;
 	let pka: Measured | null = null;
 	if (input.k.length > 1) throw new ChemError("Give one of Kₐ, Kb, pKₐ and pKb; the others follow from it");
+	if (system) renumber(input, system);
 	const typedK = input.k[0];
 	if (typedK) {
 		if (typedK.n && typedK.n !== step + 1) throw new ChemError(`This pair is step ${step + 1}, so give Ka${step + 1}`);

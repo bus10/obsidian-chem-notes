@@ -706,9 +706,9 @@ prop(
 	fc.property(pRange(0, 8), pRange(1, 12), (c, ka) => {
 		const ph = pAnswer([`HA = ${sci(c)} M`, `Ka = ${sci(ka)}`, KW12, "pH = ?"]);
 		const h = 10 ** -ph;
-		// h³ + Ka·h² − (Kw + Ka·C)h − Ka·Kw = 0 changes sign within the tolerance the block allows.
+		// h³ + Ka·h² − (Kw + Ka·C)h − Ka·Kw = 0 changes sign at the answer.
 		const f = (x: number) => x ** 3 + ka * x * x - (1e-14 + ka * c) * x - ka * 1e-14;
-		check(f(h * 10 ** -0.0051) <= 0 && f(h * 10 ** 0.0051) >= 0, `pH ${ph} for C = ${c}, Ka = ${ka}`);
+		check(f(h * 10 ** -1e-8) <= 0 && f(h * 10 ** 1e-8) >= 0, `pH ${ph} for C = ${c}, Ka = ${ka}`);
 	}),
 );
 
@@ -726,7 +726,7 @@ prop(
 	fc.property(pRange(0, 12), (c) => {
 		const ph = pAnswer([`HCl = ${sci(c)} M`, KW12, "pH = ?"]);
 		const exact = -Math.log10((c + Math.sqrt(c * c + 4e-14)) / 2);
-		check(ph <= 7 + 1e-9 && Math.abs(ph - exact) < 0.0051, `${ph} vs ${exact}`);
+		check(ph <= 7 + 1e-9 && Math.abs(ph - exact) < 1e-8, `${ph} vs ${exact}`);
 	}),
 );
 
@@ -746,7 +746,7 @@ prop(
 		const r = acidBlock.run(splitLines([`HA = ${sci(c)} M`, `pH = ${ph.toFixed(11)}`, KW12, "Ka = ?"].join("\n")));
 		check(r.result !== null, r.issues.map((x) => x.message).join("; "));
 		const back = answerNumber(r.result!.explanation.answers[0]);
-		check(Math.abs(Math.log10(back / ka)) < 0.03, `${back} vs ${ka}`);
+		check(close(back, ka, 1e-4), `${back} vs ${ka}`);
 	}),
 );
 

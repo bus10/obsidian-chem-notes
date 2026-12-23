@@ -622,6 +622,14 @@ eq("dilute buffer warns", warnings("CH3COOH = 1.0e-5 M\nCH3COONa = 1.0e-5 M\npH 
 eq("not a conjugate pair", firstIssue(acidBlock, "CH3COOH = 0.10 M\nNaF = 0.10 M\npH = ?").includes("aren't an acid and its conjugate base"), true);
 eq("strong acid isn't a buffer", firstIssue(acidBlock, "NH3 = 0.10 M\nHCl = 0.050 M\npH = ?").startsWith("HCl is strong"), true);
 
+// Codex review on PR 26
+eq("Ka2 override for sulfuric acid", answers(acidBlock, "H2SO4 = 0.0100 M\nKa2 = 0.020\npH = ?"), ["pH = 1.806"]);
+eq("Ka2 override for hydrogen sulfate, alone and in a buffer", [answers(acidBlock, "NaHSO4 = 0.10 M\nKa2 = 0.012\npH = ?"), answers(acidBlock, "HSO4- = 0.10 M\nSO4^2- = 0.10 M\nKa2 = 0.012\npH = ?")], [["pH = 1.54"], ["pH = 1.92"]]);
+eq("sulfuric acid has no Ka1 to override", firstIssue(acidBlock, "H2SO4 = 0.0100 M\nKa1 = 0.020\npH = ?").startsWith("Sulfuric acid's first step is complete"), true);
+eq("water counts at the precision reported", answers(acidBlock, "HCl = 1.00000e-6 M\nKw = 1.000000e-14\npH = ?"), ["pH = 5.995721"]);
+const kbOnly = acidBlock.run(splitLines("Na2CO3 = 0.100 M\nKb = 0.0010\npH = ?")).result!.explanation.steps;
+eq("a Kb override applies to the first step only", [kbOnly.find((s) => s.title === "Second ionization")?.note?.startsWith("This adds less than 1%"), kbOnly[0].work], [true, ["Kb₂ = 1.0 × 10⁻¹⁴ ÷ (4.300 × 10⁻⁷) = 2.326 × 10⁻⁸"]]);
+
 // The table
 eq(
 	"each table form is one H⁺ short of the one before",
