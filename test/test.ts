@@ -1,6 +1,8 @@
 import { electronConfig } from "../src/config";
 import { detectBlockType, splitLines, stoichBlock, stoichBlockMarkdown } from "../src/calcblock";
 import { explanationMarkdown, guard } from "../src/steps";
+import { acidBlock, solveH } from "../src/acids";
+import { ACID_SYSTEMS, identify } from "../src/acidtable";
 import { gasBlock } from "../src/gases";
 import { concentrationBlock, dilutionBlock, prepareBlock } from "../src/solutions";
 import { formulaMarkdown } from "../src/blockkit";
@@ -534,6 +536,121 @@ eq("plain % stock with a volume is w/v", answers(prepareBlock, "make 1.000 L of 
 eq("w/w dilution needs masses", firstIssue(dilutionBlock, "C1 = 20.0%\nV1 = ?\nC2 = 5.00%\nV2 = 1.000 L").startsWith("20.0% is per gram of solution"), true);
 eq("w/w dilution by mass", answers(dilutionBlock, "C1 = 20.0%\nV1 = ?\nC2 = 5.00%\nV2 = 500.0 g")[0], "V₁ = 125 g");
 eq("w/v dilution with volumes", answers(dilutionBlock, "C1 = 20.0% (w/v)\nV1 = ?\nC2 = 5.00% (w/v)\nV2 = 1.000 L")[0], "V₁ = 0.250 L");
+
+// ---------------------------------------------------------------------------
+// 0.4.6: acids and bases
+// ---------------------------------------------------------------------------
+const warnings = (src: string) => acidBlock.run(splitLines(src)).issues.filter((x) => x.level === "warning").map((x) => x.message);
+const acidRow = (src: string, label: string) => acidBlock.run(splitLines(src)).result?.rows.find((r) => r.label === label)?.value;
+const stepTitles = (src: string) => acidBlock.run(splitLines(src)).result?.explanation.steps.map((s) => s.title) ?? [];
+
+// Which blocks count
+eq("acid block detected", kind("HCl = 0.100 M\npH = ?"), "acid-base");
+eq("pH without ? stays plain", kind("pH = 7.40\nKa = 1.8e-5"), "plain");
+eq("Ksp and Ka expressions stay plain", kind("Ka = [H^+][A^-]/[HA]"), "plain");
+eq("someone's own x = ? stays plain", kind("pH = 7.40\nx = ?"), "plain");
+eq("dilution is still dilution", kind("M1 = 2.00 M\nV1 = ?\nM2 = 0.500 M\nV2 = 250.0 mL"), "dilution");
+
+// Conversions
+eq("pH to [H⁺]", answers(acidBlock, "pH = 3.50\n[H+] = ?"), ["[H⁺] = 3.2 × 10⁻⁴ M"]);
+eq("[OH⁻] to pH", answers(acidBlock, "[OH-] = 2.5e-3 M\npH = ?"), ["pH = 11.40"]);
+eq("[H₃O⁺] in Unicode and mM", answers(acidBlock, "[H₃O⁺] = 1.00 mM\npH = ?"), ["pH = 3.000"]);
+eq("decimals of a pH are its sig figs", answers(acidBlock, "pOH = 4.2\npH = ?"), ["pH = 9.8"]);
+eq("Ka to pKb", answers(acidBlock, "Ka = 1.8e-5\npKb = ?"), ["pKb = 9.26"]);
+eq("pKₐ from the symbol menu", answers(acidBlock, "pKₐ = 4.75\nKₐ = ?"), ["Kₐ = 1.8 × 10⁻⁵"]);
+eq("Kw at another temperature", answers(acidBlock, "pH = 7.40\nKw = 2.4e-14\nT = 37 °C\npOH = ?"), ["pOH = 6.22"]);
+eq("other temperatures warn without Kw", warnings("pH = 7.40\nT = 37 °C\npOH = ?")[0].startsWith("Kw = 1.0 × 10⁻¹⁴ is for 25 °C"), true);
+eq("25 °C and 298 K don't warn", [warnings("pH = 7.40\nT = 25 °C\npOH = ?"), warnings("pH = 7.40\nT = 298 K\npOH = ?")], [[], []]);
+eq("pH and pOH both given", firstIssue(acidBlock, "pH = 7\npOH = 7\n[H+] = ?").startsWith("Give only one of pH"), true);
+eq("impossible pH", firstIssue(acidBlock, "pH = 40\npOH = ?"), "A pH of 40 isn't possible in water");
+eq("K can't come from a pH alone", firstIssue(acidBlock, "pH = 3\nKa = ?").startsWith("There isn't enough here to find Kₐ"), true);
+
+// Strong acids and bases
+eq("strong acid", answers(acidBlock, "HCl = 0.0250 M\npH = ?"), ["pH = 1.602"]);
+eq("10⁻⁸ M HCl isn't basic", answers(acidBlock, "HCl = 1.0e-8 M\npH = ?"), ["pH = 6.98"]);
+eq("very dilute strong base", answers(acidBlock, "NaOH = 1.0e-8 M\npH = ?"), ["pH = 7.02"]);
+eq("two OH⁻ per formula", answers(acidBlock, "Ba(OH)2 = 0.0100 M\npH = ?"), ["pH = 12.30"]);
+eq("sulfuric acid's second step", answers(acidBlock, "H2SO4 = 0.0100 M\n[H+] = ?"), ["[H⁺] = 0.0145 M"]);
+eq("negative pH", answers(acidBlock, "HNO3 = 3.0 M\npH = ?"), ["pH = −0.48"]);
+eq("strong acids need no Ka", firstIssue(acidBlock, "HCl = 0.10 M\nKa = 1.0e-3\npH = ?").startsWith("HCl is a strong acid"), true);
+eq("insoluble hydroxide", firstIssue(acidBlock, "Mg(OH)2 = 0.10 M\npH = ?"), "Mg(OH)2 isn't soluble enough to treat as a strong base");
+eq("neutral salt", firstIssue(acidBlock, "NaCl = 0.10 M\npH = ?").startsWith("NaCl is a neutral salt"), true);
+
+// Weak acids and bases
+eq("weak acid", answers(acidBlock, "CH3COOH = 0.100 M\npH = ?\npercent ionization = ?"), ["pH = 2.88", "Percent ionization = 1.3%"]);
+eq("weak acid by name", answers(acidBlock, "acetic acid = 0.100 M\npH = ?"), ["pH = 2.88"]);
+eq("quadratic, not the shortcut", answers(acidBlock, "HF = 0.0010 M\npH = ?"), ["pH = 3.27"]);
+const note5 = (src: string) => acidBlock.run(splitLines(src)).result?.explanation.steps.find((s) => s.title.startsWith("Check the shortcut"))?.note ?? "";
+eq("5% check passes", note5("CH3COOH = 0.100 M\npH = ?").startsWith("That's under 5%"), true);
+eq("5% check fails", note5("HF = 0.0010 M\npH = ?").startsWith("That's over 5%"), true);
+eq("Ka override", answers(acidBlock, "CH3COOH = 0.100 M\nKa = 1.75e-5\npH = ?"), ["pH = 2.881"]);
+eq("very weak and dilute acid includes water", [answers(acidBlock, "HCN = 1.0e-6 M\npH = ?"), stepTitles("HCN = 1.0e-6 M\npH = ?").includes("Solve the full charge balance")], [["pH = 6.99"], true]);
+eq("weak base", answers(acidBlock, "NH3 = 0.150 M\npH = ?"), ["pH = 11.21"]);
+eq("weak base shows the table's Kb", acidRow("NH3 = 0.150 M\npH = ?", "Kb"), "1.8 × 10⁻⁵ (table)");
+eq("salts are read as their ion", ["NaCH3COO", "CH3COONa", "CH3COO-", "acetate"].map((x) => answers(acidBlock, `${x} = 0.10 M\npH = ?`)[0]), Array(4).fill("pH = 8.87"));
+eq("ammonium salt", answers(acidBlock, "NH4Cl = 0.10 M\npH = ?"), ["pH = 5.13"]);
+eq("generic acid and base", [answers(acidBlock, "HA = 0.100 M\nKa = 3.0e-6\npH = ?"), answers(acidBlock, "B = 0.100 M\nKb = 3.0e-6\npOH = ?")], [["pH = 3.26"], ["pOH = 3.26"]]);
+eq("formula outside the table needs a constant", firstIssue(acidBlock, "HBrO2 = 0.10 M\npH = ?").includes("isn't in the Kₐ table"), true);
+eq("formula outside the table says how it was read", warnings("C4H9NH2 = 0.10 M\nKb = 5.9e-4\npH = ?")[0].includes("treated as a weak base"), true);
+eq("polyprotic acid", answers(acidBlock, "H3PO4 = 0.100 M\npH = ?"), ["pH = 1.62"]);
+eq("polyprotic acid shows each step", ["First ionization", "Second ionization", "Third ionization"].every((t) => stepTitles("H3PO4 = 0.100 M\npH = ?").includes(t)), true);
+eq("polyprotic base", answers(acidBlock, "Na2CO3 = 0.100 M\npH = ?"), ["pH = 11.65"]);
+eq("amphiprotic ion", answers(acidBlock, "NaHCO3 = 0.100 M\npH = ?"), ["pH = 8.35"]);
+eq("acid amounts need a volume", firstIssue(acidBlock, "CH3COOH = 0.10 mol\npH = ?").startsWith("Give a concentration"), true);
+eq("concentrated solutions warn", warnings("HCl = 6.0 M\npH = ?")[0].startsWith("Above about 1 M"), true);
+
+// Working back from a pH
+eq("Ka from pH", answers(acidBlock, "HA = 0.100 M\npH = 2.87\nKa = ?"), ["Kₐ = 1.8 × 10⁻⁵"]);
+eq("Kb from pH", answers(acidBlock, "NH3 = 0.150 M\npH = 11.21\nKb = ?"), ["Kb = 1.8 × 10⁻⁵"]);
+eq("weak concentration from pH", answers(acidBlock, "CH3COOH = ?\npH = 3.00"), ["[CH₃COOH] = 0.057 M"]);
+eq("strong concentration in mM", answers(acidBlock, "HCl = ? mM\npH = 2.00"), ["[HCl] = 10. mM"]);
+eq("pH too low for the concentration", firstIssue(acidBlock, "HA = 0.010 M\npH = 1.00\nKa = ?").startsWith("This pH needs more H⁺"), true);
+eq("acid with a basic pH", firstIssue(acidBlock, "HA = 0.010 M\npH = 9.00\nKa = ?").includes("should be acidic"), true);
+
+// Buffers
+eq("buffer", answers(acidBlock, "CH3COOH = 0.10 M\nCH3COO- = 0.15 M\npH = ?"), ["pH = 4.92"]);
+eq("buffer in either order, with a salt", answers(acidBlock, "CH3COONa = 0.15 M\nCH3COOH = 0.10 M\npH = ?"), ["pH = 4.92"]);
+eq("buffer in moles", answers(acidBlock, "NH4Cl = 0.20 mol\nNH3 = 0.10 mol\npH = ?"), ["pH = 8.95"]);
+eq("generic buffer", answers(acidBlock, "HA = 0.10 M\nA- = 0.15 M\npKa = 4.75\npH = ?"), ["pH = 4.93"]);
+eq("buffer: base needed for a pH", answers(acidBlock, "CH3COOH = 0.10 M\nCH3COONa = ?\npH = 5.00"), ["[CH₃COONa] = 0.18 M"]);
+eq("buffer: pKa from pH", answers(acidBlock, "HA = 0.10 M\nA- = 0.20 M\npH = 5.00\npKa = ?"), ["pKₐ = 4.70"]);
+eq("buffer uses the right step", answers(acidBlock, "NaH2PO4 = 0.10 M\nNa2HPO4 = 0.10 M\npH = ?"), ["pH = 7.21"]);
+eq("good buffer has no warning", warnings("CH3COOH = 0.10 M\nCH3COO- = 0.15 M\npH = ?"), []);
+eq("ratio outside 0.1 to 10 warns", warnings("HF = 0.010 M\nNaF = 0.20 M\npH = ?")[0].includes("outside 0.1 to 10"), true);
+eq("ratio of exactly 10 doesn't warn", warnings("CH3COOH = 0.010 M\nCH3COO- = 0.10 M\npH = ?"), []);
+eq("dilute buffer warns", warnings("CH3COOH = 1.0e-5 M\nCH3COONa = 1.0e-5 M\npH = ?")[0].includes("the full equilibrium gives pH 5.27, not 4.74"), true);
+eq("not a conjugate pair", firstIssue(acidBlock, "CH3COOH = 0.10 M\nNaF = 0.10 M\npH = ?").includes("aren't an acid and its conjugate base"), true);
+eq("strong acid isn't a buffer", firstIssue(acidBlock, "NH3 = 0.10 M\nHCl = 0.050 M\npH = ?").startsWith("HCl is strong"), true);
+
+// Codex review on PR 26
+eq("Ka2 override for sulfuric acid", answers(acidBlock, "H2SO4 = 0.0100 M\nKa2 = 0.020\npH = ?"), ["pH = 1.806"]);
+eq("Ka2 override for hydrogen sulfate, alone and in a buffer", [answers(acidBlock, "NaHSO4 = 0.10 M\nKa2 = 0.012\npH = ?"), answers(acidBlock, "HSO4- = 0.10 M\nSO4^2- = 0.10 M\nKa2 = 0.012\npH = ?")], [["pH = 1.54"], ["pH = 1.92"]]);
+eq("sulfuric acid has no Ka1 to override", firstIssue(acidBlock, "H2SO4 = 0.0100 M\nKa1 = 0.020\npH = ?").startsWith("Sulfuric acid's first step is complete"), true);
+eq("water counts at the precision reported", answers(acidBlock, "HCl = 1.00000e-6 M\nKw = 1.000000e-14\npH = ?"), ["pH = 5.995721"]);
+const kbOnly = acidBlock.run(splitLines("Na2CO3 = 0.100 M\nKb = 0.0010\npH = ?")).result!.explanation.steps;
+eq("a Kb override applies to the first step only", [kbOnly.find((s) => s.title === "Second ionization")?.note?.startsWith("This adds less than 1%"), kbOnly[0].work], [true, ["Kb₂ = 1.0 × 10⁻¹⁴ ÷ (4.300 × 10⁻⁷) = 2.326 × 10⁻⁸"]]);
+
+// The table
+eq(
+	"each table form is one H⁺ short of the one before",
+	ACID_SYSTEMS.flatMap((s) =>
+		s.forms.flatMap((f, i) =>
+			f.formulas
+				.filter((x) => x !== "NH4OH")
+				.flatMap((x) => {
+					const counts = (text: string) => parseSpecies(text).atoms;
+					const [a, b] = [counts(s.forms[0].formulas[0]), counts(x)];
+					// B(OH)₃ gains OH⁻ rather than losing H⁺; H₂BO₃⁻ is the usual shorthand.
+					return Object.keys(a).every((el) => (a[el] ?? 0) - (b[el] ?? 0) === (el === "H" ? i : 0)) ? [] : [x];
+				}),
+		),
+	),
+	[],
+);
+eq("table steps get weaker", ACID_SYSTEMS.every((s) => s.k.length === s.forms.length - 1 && s.k.every((k, i) => i === 0 || k.value.v < s.k[i - 1].value.v)), true);
+eq("sodium salt matches its ion", ["Na2CO3", "K2HPO4", "NaHCO3", "KCN"].map((x) => { const k = identify(x); return k.type === "weak" ? k.system.forms[k.index].formulas[0] : k.type; }), ["CO3", "HPO4", "HCO3", "CN"]);
+eq("pure water is pH 7", (-Math.log10(solveH([], 1e-14))).toFixed(6), "7.000000");
+eq("guard never uses e-notation", guard(100000, 2), "1.000 × 10⁵");
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 (globalThis as unknown as { process: { exit(code: number): never } }).process.exit(fail ? 1 : 0);

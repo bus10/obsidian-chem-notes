@@ -30,7 +30,7 @@ export function guard(x: number, sf: number): string {
 	if (x === 0) return "0";
 	const digits = Math.min(15, Math.max(3, sf + 2));
 	const e = Math.floor(Math.log10(Math.abs(x)));
-	if (e >= 6 || e <= -4) {
+	if (e >= 6 || e >= digits || e <= -4) {
 		const [m, ex] = x.toExponential(digits - 1).split("e");
 		return `${m} × 10${superscript(parseInt(ex, 10))}`;
 	}

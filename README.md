@@ -150,6 +150,33 @@ V2 = 250.0 mL
   fraction. Molality needs the solvent's mass, which is never guessed from a volume. Without a
   density, ppm is estimated as mg/L, and the block says so.
 
+**Acid–base blocks.** Give an acid or base with its concentration and ask for the pH:
+
+````
+```chem
+CH3COOH = 0.100 M
+pH = ?
+```
+````
+
+- **pH, pOH, [H⁺], [OH⁻]**: give any one and mark another with `?`. `Ka`, `Kb`, `pKa` and `pKb`
+  convert the same way, for an acid and its conjugate base.
+- **Strong acids and bases**: `HCl`, `HNO3`, `H2SO4` (with its weak second step), `NaOH`,
+  `Ba(OH)2` and others. Very dilute solutions include the H⁺ from water, so 1.0 × 10⁻⁸ M HCl comes
+  out at pH 6.98.
+- **Weak acids and bases**: by formula (`HF`, `NH3`), name (`acetic acid`) or salt (`CH3COONa`,
+  `NH4Cl`). The answer uses the exact quadratic. The x ≪ C shortcut and its 5% check are shown as a
+  step. Polyprotic acids such as `H3PO4` show every ionization.
+- **Buffers**: give the acid and its conjugate base (`CH3COOH = 0.10 M`, `CH3COONa = 0.15 M`), in M
+  or in mol. Put `?` on one of them and give a `pH` to find how much you need. The block warns when
+  Henderson–Hasselbalch isn't reliable.
+- **Working back**: a concentration and a `pH` give `Ka = ?` or `Kb = ?`, and a `pH` gives
+  `CH3COOH = ?`.
+- **Constants**: common acids and bases are built in, at 25 °C, from OpenStax *Chemistry 2e*, the CRC
+  Handbook, and Martell and Smith. The block names its source. Add a `Ka`, `Kb`, `pKa` or `pKb` line
+  to use your own value, `Ka1` and `Ka2` for separate steps, or `HA = 0.100 M` for an unnamed acid.
+  For other temperatures, add a `Kw` line.
+
 Every block shows the worked steps and the sig-fig reasoning, and copies as Markdown.
 
 **Rendering.** A ```` ```chem ```` block without amounts shows its lines formatted, and inline code
